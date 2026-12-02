@@ -450,7 +450,7 @@
                 <!-- Collar celeste (como en la foto) -->
                 <path d="M74 134Q110 152 146 134" stroke="#6CA6CD" stroke-width="9" stroke-linecap="round"/>
                 <path d="M76 134Q110 150 144 134" stroke="#8EC5E8" stroke-width="3" stroke-linecap="round"/>
-                <!-- Chta dorada -->
+                <!-- Chapita dorada -->
                 <circle cx="110" cy="147" r="6" fill="#F2C96B" stroke="#A67C2E" stroke-width="1.5"/>
 
                 <!-- Orejas caídas chocolate oscuro -->
@@ -578,13 +578,13 @@
     // =========================================================================
     // 1. CONTROL DE VERSIÓN ANTI-CACHÉ (cámbialo a 'v4', 'v5'... al actualizar en GitHub)
     // =========================================================================
-    const APP_VERSION = 'v5';
+    const APP_VERSION = 'v10';
 
     // =========================================================================
     // 2. CONFIGURACIÓN DE FIREBASE (pega aquí tus llaves reales en GitHub)
     // =========================================================================
     const MI_FIREBASE_CONFIG = {
-  Key: "AIzaSyAzXkGw5XraqqlnppQtAeHrwmeRmG4eEdY",
+  apiKey: "AIzaSyAzXkGw5XraqqlnppQtAeHrwmeRmG4eEdY",
   authDomain: "michi-secreto.firebaseapp.com",
   projectId: "michi-secreto",
   storageBucket: "michi-secreto.firebasestorage.app",
@@ -592,32 +592,135 @@
   appId: "1:879295571071:web:2bc0bd34763b44604a8b4a"
     };
 
-    // Estado de conexión y almacenamiento
-    let db = null;
-    let auth = null;
-    let isFirebaseReady = false;
-    let useArtifactCollection = false;
-    let activeAppId = 'michi-secreto-app';
-    let unsubscribeGroup = null;
+    // =========================================================================
+    // 3. ESTADO GLOBAL Y CONSTANTES
+    // =========================================================================
+    const MY_GROUPS_STORAGE_KEY = 'michi_secreto_my_groups_v1';
+    const DEMO_STORAGE_PREFIX = 'michi_secreto_demo_group_';
 
-    const LOCAL_STORAGE_KEY = 'michi_secreto_groups_v3';
-    const SAVED_ADMINS_KEY = 'michi_secreto_my_admins_v1';
-    const localMemoryStore = new Map();
+    // Catálogo ampliado de sugerencias de Calí organizadas por categoría
+    const CALI_GIFT_CATEGORIES = [
+      {
+        id: 'libros',
+        label: 'Libros',
+        emoji: '📚',
+        ideas: [
+          'Novela bestseller o thriller atrapante para el verano',
+          'Libro de cocina, repostería o coctelería ilustrada',
+          'Libro de crecimiento personal, hábitos o bienestar',
+          'Biografía inspiradora, historia o novela gráfica',
+          'Set de marcapáginas bonitos + libro de cuentos cortos'
+        ]
+      },
+      {
+        id: 'cuidado',
+        label: 'Cuidado personal',
+        emoji: '🧴',
+        ideas: [
+          'Set de crema de manos, bálsamo labial y mascarillas faciales',
+          'Perfume de bolsillo, body splash o agua de colonia fresca',
+          'Kit de skincare suave (limpiador facial + serum hidratante)',
+          'Sales de baño, bombas efervescentes y esponja exfoliante',
+          'Aceite corporal nutritivo o crema hidratante aromática',
+          'Cepillo desenredante de calidad o set de cuidado capilar'
+        ]
+      },
+      {
+        id: 'ropa',
+        label: 'Ropa y accesorios',
+        emoji: '👕',
+        ideas: [
+          'Calcetines divertidos o temáticos de gatitos / Navidad',
+          'Pijama cómodo de algodón o pantuflas abrigaditas',
+          'Polera básica de buen algodón o polerón ligero',
+          'Bufanda suave, pañuelo estampado o gorro / jockey',
+          'Tote bag ilustrada, billetera compacta o bolsito organizador',
+          'Aros discretos, pulsera minimalista o lentes de sol'
+        ]
+      },
+      {
+        id: 'casa',
+        label: 'Casa',
+        emoji: '🏠',
+        ideas: [
+          'Manta polar suavecita para tardes de sillón y película',
+          'Set de velas aromáticas de vainilla, canela o pino',
+          'Planta suculenta en macetero de cerámica pintado',
+          'Cojín decorativo bordado o con textura suave',
+          'Difusor de aromas o lámpara cálida de velador'
+        ]
+      },
+      {
+        id: 'comida',
+        label: 'Comida',
+        emoji: '🍫',
+        ideas: [
+          'Taza térmica navideña con té gourmet o café de especialidad',
+          'Caja de chocolates artesanales o bombones surtidos',
+          'Set de especias gourmet, aceite de oliva o salsas picantes',
+          'Frasco de galletas navideñas caseras o pan de pascua artesanal',
+          'Kit para preparar chocolate caliente con marshmallows'
+        ]
+      },
+      {
+        id: 'deporte',
+        label: 'Deporte',
+        emoji: '🏃',
+        ideas: [
+          'Botella térmica deportiva reutilizable de acero inoxidable',
+          'Set de bandas elásticas de resistencia para entrenar en casa',
+          'Toalla deportiva de microfibra de secado rápido',
+          'Cuerda para saltar regulable o mat antideslizante',
+          'Banano deportivo ligero para salir a caminar o correr'
+        ]
+      },
+      {
+        id: 'juegos',
+        label: 'Juegos',
+        emoji: '🎲',
+        ideas: [
+          'Juego de mesa rápido de cartas para jugar en familia',
+          'Rompecabezas de 500 o 1000 piezas con ilustración bonita',
+          'Cubo Rubik de velocidad o juego de ingenio de madera',
+          'Set de lápices de colores o acuarelas con block de dibujo',
+          'Juego de trivia o preguntas para reuniones familiares'
+        ]
+      },
+      {
+        id: 'tech',
+        label: 'Tech',
+        emoji: '💻',
+        ideas: [
+          'Audífonos inalámbricos compactos o parlante mini Bluetooth',
+          'Cargador portátil (power bank) de bolsillo',
+          'Soporte plegable de celular o tablet para el escritorio',
+          'Libreta de tapa dura con lápices de gel y destacadores pastel',
+          'Luz LED clip para leer de noche o videollamadas'
+        ]
+      }
+    ];
 
-    // Mensajes de mascotas interactivas
+    const CALI_ALL_IDEAS = CALI_GIFT_CATEGORIES.flatMap((cat) =>
+      cat.ideas.map((text) => ({
+        categoryId: cat.id,
+        categoryLabel: `${cat.emoji} ${cat.label}`,
+        text
+      }))
+    );
+
     const PET_MESSAGES = {
       black: [
-        '¡Miau! Guardo el secreto bajo siete llaves 🗝️',
-        'Prometo no contarle a nadie quién te tocó 🐾',
-        '¡Ronroneos misteriosos de Navidad! ✨'
+        '¡Miau! Tu secreto está 100% a salvo conmigo 🐈‍⬛🔒',
+        'Nadie sabrá quién te tocó hasta Nochebuena ✨',
+        '¡Me encantan los sobres navideños bien cerrados! 🎁'
       ],
       tuxedo: [
-        '¡Elegante y listo para repartir regalos! 🎩',
-        'Como anfitrión oficial, apruebo este sorteo 🎄',
-        '¡No olvides revisar tus ideas de regalo! 🎁'
+        '¡Hola! Como anfitrión elegante, todo está bajo control 🎩🐾',
+        'Recuerda guardar tu código de Admin para volver cuando quieras 🔑',
+        '¡Listo para el sorteo familiar más tierno del año! 🎄'
       ],
       calico: [
-        '¡Tengo las mejores ideas de regalo! ✨',
+        '¡Tengo las mejores ideas de regalo para inspirarte! ✨',
         'Anota tus deseos en vivo para ayudar a tu Amigo Secreto 💡',
         '¡Ronroneos navideños para toda la familia! ❤️'
       ],
@@ -628,25 +731,36 @@
       ]
     };
 
-    // Estado global de la aplicación
     const state = {
-      view: 'home', // 'home' | 'admin' | 'participant'
-      groupId: null,
-      adminKey: null,
-      participantId: null,
+      mode: 'demo',
+      db: null,
+      auth: null,
+      appId: 'michi-secreto-app',
+      unsubGroup: null,
+      view: 'home',
       group: null,
-      loading: false,
+      adminKey: null,
+      participantCode: null,
+      revealed: false,
+      spoilerOpen: false,
+      caliIdeaIdx: 0,
+      caliCategory: 'todas',
+      caliWishCategory: 'libros',
+      showCaliWishPanel: false,
       snowEnabled: true,
       darkMode: false,
       treeLightsOn: true,
-      showSpoilers: false,
-      // Formulario de creación
-      draftParticipants: ['Mamá', 'Papá', 'Vale', 'Nico'],
-      draftExclusions: [],
+      draft: {
+        name: 'Navidad Familia Michi',
+        budget: '$15.000 CLP',
+        eventDate: '2026-12-24',
+        cats: { black: 'Negrito', tuxedo: 'Tuxy', calico: 'Calí' },
+        participants: ['Mamá', 'Papá', 'Hermana', 'Hermano']
+      }
     };
 
     // =========================================================================
-    // UTILIDADES GENERALES
+    // 4. UTILIDADES Y HELPERS UI
     // =========================================================================
     function escapeHtml(str) {
       return String(str ?? '')
@@ -654,29 +768,23 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        .replace(/'/g, '&#039;');
     }
 
-    function randomCode(length = 4) {
+    function randomCode(len = 4) {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       let out = '';
-      for (let i = 0; i < length; i++) {
-        out += chars.charAt(Math.floor(Math.random() * chars.length));
+      for (let i = 0; i < len; i++) {
+        out += chars[Math.floor(Math.random() * chars.length)];
       }
       return out;
     }
 
-    function showToast(message, type = 'info') {
+    function showToast(message) {
       const container = document.getElementById('toast-container');
       if (!container) return;
       const el = document.createElement('div');
-      const colorClasses =
-        type === 'error'
-          ? 'bg-crimson text-cream border-crimson-light'
-          : type === 'success'
-            ? 'bg-pine text-cream border-gold/60 dark:bg-gold dark:text-pine-dark'
-            : 'bg-pine/95 text-cream border-gold/40 dark:bg-[#133327] dark:text-cream';
-      el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl text-sm font-medium shadow-xl border ${colorClasses} transition-all duration-300 opacity-0 translate-y-2 text-center`;
+      el.className = 'pointer-events-auto px-4 py-2.5 rounded-2xl bg-pine text-cream dark:bg-gold dark:text-pine-dark text-xs sm:text-sm font-semibold shadow-xl border border-gold/40 transition-all duration-300 opacity-0 translate-y-2 text-center';
       el.textContent = message;
       container.appendChild(el);
       requestAnimationFrame(() => {
@@ -685,7 +793,7 @@
       setTimeout(() => {
         el.classList.add('opacity-0', 'translate-y-2');
         setTimeout(() => el.remove(), 300);
-      }, 3200);
+      }, 2800);
     }
 
     function showConfirmModal({ icon = '🎄', title = 'Confirmar', message = '', confirmText = 'Confirmar', onConfirm }) {
@@ -693,26 +801,24 @@
       const iconEl = document.getElementById('modal-icon');
       const titleEl = document.getElementById('modal-title');
       const msgEl = document.getElementById('modal-message');
-      const btnCancel = document.getElementById('modal-cancel');
-      const btnConfirm = document.getElementById('modal-confirm');
+      const cancelBtn = document.getElementById('modal-cancel');
+      const confirmBtn = document.getElementById('modal-confirm');
+      if (!modal) return;
 
       iconEl.textContent = icon;
       titleEl.textContent = title;
       msgEl.textContent = message;
-      btnConfirm.textContent = confirmText;
+      confirmBtn.textContent = confirmText;
 
       const close = () => {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
       };
 
-      btnCancel.onclick = close;
-      btnConfirm.onclick = () => {
+      cancelBtn.onclick = close;
+      confirmBtn.onclick = () => {
         close();
         if (typeof onConfirm === 'function') onConfirm();
-      };
-      modal.onclick = (e) => {
-        if (e.target === modal) close();
       };
 
       modal.classList.remove('hidden');
@@ -721,1112 +827,59 @@
 
     function copyText(text, successMsg = '📋 ¡Copiado al portapapeles!') {
       try {
-        const textarea = document.createElement('textarea');
-        textarea.value = text;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
         const ok = document.execCommand('copy');
-        document.body.removeChild(textarea);
+        document.body.removeChild(ta);
         if (ok) {
-          showToast(successMsg, 'success');
+          showToast(successMsg);
           return;
         }
       } catch (_) {}
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text)
-          .then(() => showToast(successMsg, 'success'))
-          .catch(() => showToast('No se pudo copiar automáticamente.', 'error'));
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => showToast('No se pudo copiar automáticamente'));
       } else {
-        showToast('No se pudo copiar automáticamente.', 'error');
+        showToast('No se pudo copiar automáticamente');
       }
     }
 
     function getBaseUrl() {
-      return `${window.location.origin}${window.location.pathname}`;
+      const url = new URL(window.location.href);
+      return `${url.origin}${url.pathname}`;
     }
 
-    function buildParticipantLink(groupId, participantId) {
-      return `${getBaseUrl()}?g=${encodeURIComponent(groupId)}&p=${encodeURIComponent(participantId)}&v=${encodeURIComponent(APP_VERSION)}`;
+    function getParticipantLink(groupId, participantCode) {
+      return `${getBaseUrl()}?g=${encodeURIComponent(groupId)}&p=${encodeURIComponent(participantCode)}&v=${encodeURIComponent(APP_VERSION)}`;
     }
 
-    function buildAdminLink(groupId, adminKey) {
+    function getAdminLink(groupId, adminKey) {
       return `${getBaseUrl()}?g=${encodeURIComponent(groupId)}&admin=${encodeURIComponent(adminKey)}&v=${encodeURIComponent(APP_VERSION)}`;
     }
 
-    // =========================================================================
-    // AUTO-ACTUALIZACIÓN SILENCIOSA ANTI-CACHÉ (PARA GITHUB PAGES EN CELULARES)
-    // =========================================================================
-    async function checkAppVersion() {
-      try {
-        if (!window.location.protocol.startsWith('http')) return;
-        const res = await fetch(`${getBaseUrl()}?nocache=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const html = await res.text();
-        const match = html.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
-        if (match && match[1] && match[1] !== APP_VERSION) {
-          const url = new URL(window.location.href);
-          url.searchParams.set('v', match[1]);
-          window.location.replace(url.toString());
-        }
-      } catch (_) {
-        // Ignorar silenciosamente si está offline o en preview local
-      }
+    function buildWhatsAppMessage(group, participant) {
+      const link = getParticipantLink(group.id, participant.code);
+      const lines = [
+        `🎄 *¡Hola ${participant.name}!*`,
+        `Ya se realizó el sorteo de *${group.name}* 🐾`,
+        '',
+        `💰 *Presupuesto:* ${group.budget || 'Por definir'}`,
+        `📅 *Entrega:* ${group.eventDate || 'Nochebuena'}`,
+        '',
+        `🎁 *Abre tu sobre secreto aquí:*`,
+        link,
+        '',
+        `🔑 *Tu código privado:* ${group.id}-${participant.code}`,
+        `_(No lo compartas con nadie. Dentro podrás ver quién te tocó y subir tus ideas de regalo en vivo)_`
+      ];
+      return lines.join('\n');
     }
 
-    // =========================================================================
-    // PERSISTENCIA LOCAL (DEMO + MIS GRUPOS CREADOS)
-    // =========================================================================
-    function loadLocalStore() {
-      try {
-        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          Object.entries(parsed).forEach(([k, v]) => localMemoryStore.set(k, v));
-        }
-      } catch (_) {}
-    }
-
-    function persistLocalStore() {
-      try {
-        const obj = Object.fromEntries(localMemoryStore.entries());
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(obj));
-      } catch (_) {}
-    }
-
-    function getSavedAdminGroups() {
-      try {
-        const raw = localStorage.getItem(SAVED_ADMINS_KEY);
-        return raw ? JSON.parse(raw) : [];
-      } catch (_) {
-        return [];
-      }
-    }
-
-    function rememberAdminGroup(groupData) {
-      if (!groupData || !groupData.id || !groupData.adminKey) return;
-      try {
-        const list = getSavedAdminGroups().filter((item) => item.id !== groupData.id);
-        list.unshift({
-          id: groupData.id,
-          name: groupData.name || 'Grupo Familiar',
-          adminKey: groupData.adminKey,
-          drawn: Boolean(groupData.drawn),
-          budget: groupData.budget || '',
-          updatedAt: Date.now(),
-        });
-        localStorage.setItem(SAVED_ADMINS_KEY, JSON.stringify(list.slice(0, 12)));
-      } catch (_) {}
-    }
-
-    function forgetAdminGroup(groupId) {
-      try {
-        const list = getSavedAdminGroups().filter((item) => item.id !== groupId);
-        localStorage.setItem(SAVED_ADMINS_KEY, JSON.stringify(list));
-      } catch (_) {}
-    }
-
-    // =========================================================================
-    // INICIALIZACIÓN DE FIREBASE
-    // =========================================================================
-    function updateConnectionBadge(mode) {
-      const badge = document.getElementById('connection-badge');
-      if (!badge) return;
-      if (mode === 'live') {
-        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> En vivo (Firebase)`;
-      } else {
-        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-gold"></span> Modo Demo Local`;
-      }
-    }
-
-    async function initFirebase() {
-      loadLocalStore();
-      let configToUse = null;
-
-      // 1. Detectar entorno Canvas si existe
-      if (typeof window.__firebase_config !== 'undefined' && window.__firebase_config) {
-        try {
-          configToUse = typeof window.__firebase_config === 'string'
-            ? JSON.parse(window.__firebase_config)
-            : window.__firebase_config;
-          useArtifactCollection = true;
-          if (typeof window.__app_id !== 'undefined' && window.__app_id) {
-            activeAppId = window.__app_id;
-          }
-        } catch (_) {}
-      }
-
-      // 2. Si no hay entorno Canvas, usar MI_FIREBASE_CONFIG si ya tiene llaves reales
-      if (!configToUse && MI_FIREBASE_CONFIG.apiKey && !MI_FIREBASE_CONFIG.apiKey.includes('PEGA_AQUI')) {
-        configToUse = MI_FIREBASE_CONFIG;
-        useArtifactCollection = false;
-      }
-
-      if (!configToUse) {
-        isFirebaseReady = false;
-        updateConnectionBadge('demo');
-        return;
-      }
-
-      try {
-        const app = initializeApp(configToUse);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token) {
-          await signInWithCustomToken(auth, window.__initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        isFirebaseReady = true;
-        updateConnectionBadge('live');
-      } catch (err) {
-        console.warn('Firebase no disponible, usando modo demo local:', err);
-        isFirebaseReady = false;
-        updateConnectionBadge('demo');
-      }
-    }
-
-    function getGroupDocRef(groupId) {
-      const cleanId = String(groupId || '').trim().toUpperCase();
-      if (useArtifactCollection) {
-        return doc(db, 'artifacts', activeAppId, 'public', 'data', 'michi_groups', cleanId);
-      }
-      return doc(db, 'michi_groups', cleanId);
-    }
-
-    async function saveGroup(groupData) {
-      const cleanId = String(groupData.id || '').trim().toUpperCase();
-      groupData.id = cleanId;
-      groupData.updatedAt = Date.now();
-
-      localMemoryStore.set(cleanId, JSON.parse(JSON.stringify(groupData)));
-      persistLocalStore();
-
-      if (isFirebaseReady && db) {
-        try {
-          await setDoc(getGroupDocRef(cleanId), groupData);
-        } catch (err) {
-          console.error('Error guardando en Firestore:', err);
-          showToast('Error al sincronizar con la nube. Revisa tus reglas de Firebase.', 'error');
-        }
-      }
-    }
-
-    async function fetchGroupOnce(groupId) {
-      const cleanId = String(groupId || '').trim().toUpperCase();
-      if (!cleanId) return null;
-
-      if (isFirebaseReady && db) {
-        try {
-          const snap = await getDoc(getGroupDocRef(cleanId));
-          if (snap.exists()) {
-            const data = snap.data();
-            localMemoryStore.set(cleanId, data);
-            persistLocalStore();
-            return data;
-          }
-        } catch (err) {
-          console.warn('Error leyendo Firestore:', err);
-        }
-      }
-
-      if (localMemoryStore.has(cleanId)) {
-        return JSON.parse(JSON.stringify(localMemoryStore.get(cleanId)));
-      }
-      return null;
-    }
-
-    function subscribeToGroup(groupId, onUpdate) {
-      if (unsubscribeGroup) {
-        unsubscribeGroup();
-        unsubscribeGroup = null;
-      }
-      const cleanId = String(groupId || '').trim().toUpperCase();
-
-      if (isFirebaseReady && db) {
-        try {
-          unsubscribeGroup = onSnapshot(
-            getGroupDocRef(cleanId),
-            (snap) => {
-              if (snap.exists()) {
-                const data = snap.data();
-                localMemoryStore.set(cleanId, data);
-                persistLocalStore();
-                onUpdate(data);
-              } else {
-                onUpdate(null);
-              }
-            },
-            (err) => {
-              console.warn('Error en suscripción en vivo:', err);
-              const fallback = localMemoryStore.get(cleanId) || null;
-              onUpdate(fallback);
-            }
-          );
-          return;
-        } catch (_) {}
-      }
-
-      // Modo local
-      const localData = localMemoryStore.get(cleanId) || null;
-      onUpdate(localData ? JSON.parse(JSON.stringify(localData)) : null);
-    }
-
-    // =========================================================================
-    // ALGORITMO DE SORTEO (DERANGEMENT CON EXCLUSIONES)
-    // =========================================================================
-    function generateAssignments(participants, exclusions = []) {
-      const ids = participants.map((p) => p.id);
-      if (ids.length < 3) return null;
-
-      const blocked = new Set();
-      exclusions.forEach((ex) => {
-        if (ex && ex.a && ex.b) {
-          blocked.add(`${ex.a}->${ex.b}`);
-          if (ex.bidirectional !== false) {
-            blocked.add(`${ex.b}->${ex.a}`);
-          }
-        }
-      });
-
-      const maxAttempts = 600;
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const receivers = [...ids];
-        for (let i = receivers.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [receivers[i], receivers[j]] = [receivers[j], receivers[i]];
-        }
-
-        let valid = true;
-        const map = {};
-        for (let i = 0; i < ids.length; i++) {
-          const giver = ids[i];
-          const receiver = receivers[i];
-          if (giver === receiver || blocked.has(`${giver}->${receiver}`)) {
-            valid = false;
-            break;
-          }
-          map[giver] = receiver;
-        }
-        if (valid) return map;
-      }
-      return null;
-    }
-
-    // =========================================================================
-    // ILUSTRACIONES SVG DE LOS 3 MICHIS
-    // =========================================================================
-    function svgBlackCat({ sizeClass = 'w-20 h-20' } = {}) {
-      return `
-        <svg class="${sizeClass} drop-shadow-md" viewBox="0 0 120 120" fill="none">
-          <ellipse cx="60" cy="108" rx="34" ry="7" fill="currentColor" class="text-pine/15 dark:text-black/40"/>
-          <path d="M84 92C102 92 108 72 98 62" stroke="#1A1A1F" stroke-width="8" stroke-linecap="round"/>
-          <ellipse cx="60" cy="84" rx="26" ry="22" fill="#1A1A1F"/>
-          <path d="M38 48L35 24L54 38Z" fill="#1A1A1F"/>
-          <path d="M82 48L85 24L66 38Z" fill="#1A1A1F"/>
-          <path d="M40 44L39 30L50 39Z" fill="#3B3B45"/>
-          <path d="M80 44L81 30L70 39Z" fill="#3B3B45"/>
-          <circle cx="60" cy="54" r="24" fill="#1A1A1F"/>
-          <!-- Ojos amarillos brillantes -->
-          <ellipse cx="50" cy="53" rx="4.5" ry="5.5" fill="#FDE047"/>
-          <ellipse cx="70" cy="53" rx="4.5" ry="5.5" fill="#FDE047"/>
-          <ellipse cx="50.5" cy="53" rx="1.8" ry="4" fill="#111"/>
-          <ellipse cx="70.5" cy="53" rx="1.8" ry="4" fill="#111"/>
-          <circle cx="49" cy="51" r="1.2" fill="#FFF"/>
-          <circle cx="69" cy="51" r="1.2" fill="#FFF"/>
-          <!-- Nariz y bigotes -->
-          <polygon points="57,60 63,60 60,63.5" fill="#F48FB1"/>
-          <path d="M55 66Q60 69 65 66" stroke="#9CA3AF" stroke-width="1.6" stroke-linecap="round"/>
-          <path d="M30 58H43M30 63H43M77 58H90M77 63H90" stroke="#6B7280" stroke-width="1.4" stroke-linecap="round"/>
-          <!-- Collar rojo y cascabel -->
-          <path d="M44 74Q60 82 76 74" stroke="#C0392B" stroke-width="5" stroke-linecap="round"/>
-          <circle cx="60" cy="80" r="4" fill="#F2C96B"/>
-          <!-- Gorrito navideño -->
-          <path d="M44 34C50 14 72 10 86 24C78 26 74 30 78 34H44Z" fill="#C0392B"/>
-          <rect x="42" y="32" width="38" height="6" rx="3" fill="#FBF7F0"/>
-          <circle cx="87" cy="24" r="4.5" fill="#FBF7F0"/>
-        </svg>
-      `;
-    }
-
-    function svgTuxedoCat({ sizeClass = 'w-24 h-24' } = {}) {
-      return `
-        <svg class="${sizeClass} drop-shadow-md" viewBox="0 0 120 120" fill="none">
-          <ellipse cx="60" cy="108" rx="36" ry="7" fill="currentColor" class="text-pine/15 dark:text-black/40"/>
-          <path d="M86 92C104 90 108 70 98 60" stroke="#1F242D" stroke-width="8" stroke-linecap="round"/>
-          <ellipse cx="60" cy="84" rx="28" ry="23" fill="#1F242D"/>
-          <!-- Pechera blanca elegante -->
-          <path d="M47 72C47 86 52 100 60 102C68 100 73 86 73 72Z" fill="#FBF7F0"/>
-          <!-- Patitas blancas -->
-          <ellipse cx="48" cy="102" rx="7" ry="4.5" fill="#FBF7F0"/>
-          <ellipse cx="72" cy="102" rx="7" ry="4.5" fill="#FBF7F0"/>
-          <!-- Orejas -->
-          <path d="M36 48L33 22L54 37Z" fill="#1F242D"/>
-          <path d="M84 48L87 22L66 37Z" fill="#1F242D"/>
-          <path d="M39 44L38 29L50 38Z" fill="#F4A6B8"/>
-          <path d="M81 44L82 29L70 38Z" fill="#F4A6B8"/>
-          <!-- Cabeza -->
-          <circle cx="60" cy="54" r="25" fill="#1F242D"/>
-          <!-- Hocico blanco -->
-          <path d="M44 64C44 56 54 55 60 60C66 55 76 56 76 64C76 74 68 78 60 78C52 78 44 74 44 64Z" fill="#FBF7F0"/>
-          <!-- Ojos verdes -->
-          <circle cx="50" cy="52" r="4.8" fill="#6EE7B7"/>
-          <circle cx="70" cy="52" r="4.8" fill="#6EE7B7"/>
-          <circle cx="50" cy="52" r="2.5" fill="#111"/>
-          <circle cx="70" cy="52" r="2.5" fill="#111"/>
-          <circle cx="48.8" cy="50.5" r="1.2" fill="#FFF"/>
-          <circle cx="68.8" cy="50.5" r="1.2" fill="#FFF"/>
-          <!-- Nariz y boca -->
-          <polygon points="57,61 63,61 60,64.5" fill="#F48FB1"/>
-          <path d="M55 67Q60 71 65 67" stroke="#374151" stroke-width="1.6" stroke-linecap="round"/>
-          <!-- Corbatín rojo navideño -->
-          <polygon points="50,75 60,80 50,85" fill="#C0392B"/>
-          <polygon points="70,75 60,80 70,85" fill="#C0392B"/>
-          <circle cx="60" cy="80" r="3" fill="#F2C96B"/>
-          <!-- Gorrito -->
-          <path d="M43 32C48 12 72 8 88 22C79 25 75 29 79 32H43Z" fill="#1E4D3E"/>
-          <rect x="41" y="30" width="40" height="6" rx="3" fill="#F2C96B"/>
-          <circle cx="89" cy="22" r="4.5" fill="#FBF7F0"/>
-        </svg>
-      `;
-    }
-
-    function svgCalicoCat({ sizeClass = 'w-20 h-20' } = {}) {
-      return `
-        <svg class="${sizeClass} drop-shadow-md" viewBox="0 0 120 120" fill="none">
-          <ellipse cx="60" cy="108" rx="34" ry="7" fill="currentColor" class="text-pine/15 dark:text-black/40"/>
-          <path d="M84 92C102 92 108 72 98 62" stroke="#D97736" stroke-width="8" stroke-linecap="round"/>
-          <ellipse cx="60" cy="84" rx="26" ry="22" fill="#FFF8EE"/>
-          <!-- Manchas cálico en cuerpo -->
-          <ellipse cx="45" cy="84" rx="10" ry="12" fill="#D97736"/>
-          <ellipse cx="75" cy="88" rx="9" ry="10" fill="#2A2624"/>
-          <!-- Orejas -->
-          <path d="M38 48L35 24L54 38Z" fill="#D97736"/>
-          <path d="M82 48L85 24L66 38Z" fill="#2A2624"/>
-          <path d="M40 44L39 30L50 39Z" fill="#FBCFE8"/>
-          <path d="M80 44L81 30L70 39Z" fill="#FBCFE8"/>
-          <!-- Cabeza blanca con manchas -->
-          <circle cx="60" cy="54" r="24" fill="#FFF8EE"/>
-          <path d="M36 52C36 38 48 30 58 31C56 44 48 52 36 54Z" fill="#D97736"/>
-          <path d="M84 52C84 38 72 30 62 31C64 44 72 52 84 54Z" fill="#2A2624"/>
-          <!-- Ojos ámbar -->
-          <circle cx="50" cy="54" r="4.5" fill="#D97706"/>
-          <circle cx="70" cy="54" r="4.5" fill="#D97706"/>
-          <circle cx="50" cy="54" r="2.2" fill="#111"/>
-          <circle cx="70" cy="54" r="2.2" fill="#111"/>
-          <circle cx="48.8" cy="52.5" r="1.1" fill="#FFF"/>
-          <circle cx="68.8" cy="52.5" r="1.1" fill="#FFF"/>
-          <!-- Nariz y bigotes -->
-          <polygon points="57,61 63,61 60,64" fill="#F48FB1"/>
-          <path d="M55 67Q60 70 65 67" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round"/>
-          <!-- Bufandita roja -->
-          <path d="M43 74Q60 82 77 74" stroke="#C0392B" stroke-width="6" stroke-linecap="round"/>
-          <path d="M68 78L72 92" stroke="#C0392B" stroke-width="5" stroke-linecap="round"/>
-        </svg>
-      `;
-    }
-
-    // =========================================================================
-    // RENDERIZADO DE VISTAS
-    // =========================================================================
-    function render() {
-      const root = document.getElementById('app-root');
-      if (!root) return;
-
-      if (state.loading) {
-        root.innerHTML = `
-          <div class="flex flex-col items-center justify-center py-20 text-center space-y-4">
-            <div class="w-14 h-14 rounded-full border-4 border-gold/30 border-t-crimson animate-spin"></div>
-            <p class="font-display text-lg font-bold text-pine dark:text-gold-light">Cargando Michi Secreto...</p>
-          </div>
-        `;
-        return;
-      }
-
-      if (state.view === 'admin' && state.group) {
-        root.innerHTML = renderAdminView(state.group);
-      } else if (state.view === 'participant' && state.group) {
-        root.innerHTML = renderParticipantView(state.group, state.participantId);
-      } else {
-        root.innerHTML = renderHomeView();
-      }
-    }
-
-    // --- VISTA 1: PORTADA / INICIO ---
-    function renderHomeView() {
-      const savedAdmins = getSavedAdminGroups();
-      const cats = { black: 'Negrito', tuxedo: 'Tuxy', calico: 'Calí' };
-
-      const savedAdminsHtml = savedAdmins.length
-        ? `
-          <section class="rounded-3xl bg-white/85 dark:bg-[#0E241C]/90 border border-pine/10 dark:border-gold/25 p-5 sm:p-6 shadow-sm space-y-4">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h2 class="font-display font-bold text-xl text-pine dark:text-gold-light flex items-center gap-2">
-                  <span>🎩</span> Mis Grupos Creados
-                </h2>
-                <p class="text-xs text-pine/65 dark:text-cream/70">Vuelve a gestionar tus sorteos guardados en este dispositivo.</p>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              ${savedAdmins.map((g) => {
-                const adminCode = `${g.id}-${g.adminKey}`;
-                return `
-                  <div class="rounded-2xl border border-pine/10 dark:border-gold/20 bg-cream/60 dark:bg-pine-dark/60 p-4 flex flex-col justify-between gap-3">
-                    <div class="flex items-start justify-between gap-2">
-                      <div>
-                        <p class="font-bold text-sm text-pine dark:text-cream">${escapeHtml(g.name)}</p>
-                        <p class="text-[11px] text-pine/60 dark:text-cream/65 mt-0.5">
-                          ${g.drawn ? '✅ Sorteado' : '⏳ Sin sortear'} ${g.budget ? `· ${escapeHtml(g.budget)}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onclick="window.appActions.removeSavedAdmin('${escapeHtml(g.id)}')"
-                        class="text-xs text-pine/40 hover:text-crimson dark:text-cream/40 dark:hover:text-crimson-light px-1.5 py-0.5 rounded-lg"
-                        title="Quitar de esta lista"
-                      >✕</button>
-                    </div>
-                    <div class="flex items-center justify-between gap-2 bg-white/80 dark:bg-black/25 rounded-xl px-3 py-1.5 border border-pine/10 dark:border-gold/15">
-                      <span class="text-[11px] font-mono font-semibold text-pine/80 dark:text-gold-light truncate">🔐 ${escapeHtml(adminCode)}</span>
-                      <button
-                        type="button"
-                        onclick="window.appActions.copyAdminCode('${escapeHtml(adminCode)}')"
-                        class="text-[11px] font-semibold text-crimson dark:text-gold-light hover:underline shrink-0"
-                      >Copiar</button>
-                    </div>
-                    <button
-                      type="button"
-                      onclick="window.appActions.openSavedAdmin('${escapeHtml(g.id)}', '${escapeHtml(g.adminKey)}')"
-                      class="w-full py-2 rounded-xl text-xs font-bold bg-pine hover:bg-pine-light dark:bg-gold dark:hover:bg-gold-light text-cream dark:text-pine-dark transition shadow-sm"
-                    >
-                      ⚙️ Gestionar Grupo
-                    </button>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </section>
-        `
-        : '';
-
-      return `
-        <div class="space-y-8">
-          <!-- Hero principal con título centrado y 3 michis -->
-          <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-10 shadow-sm text-center relative overflow-hidden">
-            <div class="hidden dark:block pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-96 h-48 rounded-full bg-gold/10 blur-3xl"></div>
-
-            <!-- Insignia y Título perfectamente apilados y centrados -->
-            <div class="flex flex-col items-center justify-center gap-3 relative z-10">
-              <span class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold tracking-wide bg-gold/15 dark:bg-gold/20 text-pine dark:text-gold-light border border-gold/40 shadow-sm">
-                🎄 Amigo Secreto Familiar en Vivo ✨
-              </span>
-
-              <div class="relative inline-flex items-center justify-center gap-2 sm:gap-3 pt-1">
-                <span class="text-2xl sm:text-3xl animate-pulse select-none">✨</span>
-                <h1 class="relative font-display font-black text-4xl sm:text-6xl tracking-tight title-festive px-1">
-                  Michi Secreto
-                  <!-- Gorrito navideño sobre la última letra -->
-                  <svg class="w-8 h-8 sm:w-10 sm:h-10 absolute -top-5 -right-4 sm:-top-6 sm:-right-5 rotate-12 drop-shadow-md pointer-events-none" viewBox="0 0 24 24" fill="none">
-                    <path d="M4 17C6 7 15 4 21 10C18 12 16 14 18 17H4Z" fill="#C0392B"/>
-                    <rect x="3" y="15" width="16" height="3.5" rx="1.75" fill="#FBF7F0"/>
-                    <circle cx="21" cy="10" r="2.5" fill="#FBF7F0"/>
-                  </svg>
-                </h1>
-                <span class="text-2xl sm:text-3xl animate-pulse select-none">✨</span>
-              </div>
-
-              <div class="w-28 h-0.5 rounded-full bg-gradient-to-r from-transparent via-gold to-transparent"></div>
-
-              <p class="font-display font-bold text-lg sm:text-2xl text-pine dark:text-cream/95">
-                Organiza tu Navidad junto a tus <span class="text-crimson dark:text-gold-light">3 Michis</span>
-              </p>
-              <p class="text-sm text-pine/70 dark:text-cream/75 max-w-xl">
-                Cada familiar recibe su propio código secreto privado por WhatsApp para descubrir a quién regalar y subir sus ideas de regalo en tiempo real.
-              </p>
-            </div>
-
-            <!-- Escenario interactivo de los 3 Michis -->
-            <div class="mt-7 grid grid-cols-3 gap-2 sm:gap-5 max-w-xl mx-auto">
-              <button type="button" onclick="window.appActions.petCat(this, 'black')" class="pet-card flex flex-col items-center p-2.5 sm:p-3 rounded-2xl bg-cream/70 dark:bg-pine-dark/60 border border-pine/10 dark:border-gold/20">
-                ${svgBlackCat({ sizeClass: 'w-20 h-20 sm:w-24 sm:h-24' })}
-                <span class="font-bold text-xs sm:text-sm text-pine dark:text-cream mt-1">${escapeHtml(cats.black)}</span>
-                <span class="text-[10px] sm:text-xs text-pine/60 dark:text-gold-light/80">Guarda el secreto</span>
-              </button>
-
-              <button type="button" onclick="window.appActions.petCat(this, 'tuxedo')" class="pet-card flex flex-col items-center p-2.5 sm:p-3 rounded-2xl bg-cream/70 dark:bg-pine-dark/60 border border-gold/40 shadow-sm">
-                ${svgTuxedoCat({ sizeClass: 'w-20 h-20 sm:w-24 sm:h-24' })}
-                <span class="font-bold text-xs sm:text-sm text-pine dark:text-cream mt-1">${escapeHtml(cats.tuxedo)}</span>
-                <span class="text-[10px] sm:text-xs text-crimson dark:text-gold-light">Anfitrión Admin</span>
-              </button>
-
-              <button type="button" onclick="window.appActions.petCat(this, 'calico')" class="pet-card flex flex-col items-center p-2.5 sm:p-3 rounded-2xl bg-cream/70 dark:bg-pine-dark/60 border border-pine/10 dark:border-gold/20">
-                ${svgCalicoCat({ sizeClass: 'w-20 h-20 sm:w-24 sm:h-24' })}
-                <span class="font-bold text-xs sm:text-sm text-pine dark:text-cream mt-1">${escapeHtml(cats.calico)}</span>
-                <span class="text-[10px] sm:text-xs text-pine/60 dark:text-gold-light/80">Curadora de ideas</span>
-              </button>
-            </div>
-            <p class="text-[11px] text-pine/55 dark:text-cream/55 mt-3">👆 Toca o acaricia a tus 3 michis</p>
-          </section>
-
-          <!-- Ingreso privado por Código Secreto Individual o Código Admin -->
-          <section class="rounded-3xl bg-gradient-to-br from-pine to-pine-dark text-cream p-6 sm:p-8 shadow-lg border border-gold/30">
-            <div class="max-w-2xl mx-auto text-center space-y-4">
-              <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-gold/20 text-gold-light border border-gold/40">
-                🔑 Acceso Privado
-              </span>
-              <h2 class="font-display font-bold text-2xl sm:text-3xl">
-                ¿Ya tienes tu código secreto?
-              </h2>
-              <p class="text-sm text-cream/80">
-                Ingresa tu <strong>código personal</strong> (ej. <code class="bg-white/10 px-1.5 py-0.5 rounded">M7K4-9X2P</code>) para ver tu sobre en privado, o tu <strong>código de Admin</strong> para gestionar el grupo.
-              </p>
-              <form onsubmit="window.appActions.joinByCode(event)" class="flex flex-col sm:flex-row gap-3 pt-1">
-                <input
-                  id="join-code-input"
-                  type="text"
-                  required
-                  placeholder="Ej: M7K4-9X2P"
-                  autocomplete="off"
-                  class="flex-1 px-4 py-3.5 rounded-2xl bg-white/95 text-pine font-mono font-bold text-center sm:text-left uppercase tracking-wider placeholder:text-pine/40 focus:outline-none focus:ring-2 focus:ring-gold"
-                />
-                <button
-                  type="submit"
-                  class="px-6 py-3.5 rounded-2xl font-bold bg-crimson hover:bg-crimson-light text-cream shadow-md transition shrink-0"
-                >
-                  🎁 Entrar con mi Código
-                </button>
-              </form>
-            </div>
-          </section>
-
-          <!-- Mis Grupos Creados (si existen) -->
-          ${savedAdminsHtml}
-
-          <!-- Crear nuevo sorteo familiar -->
-          <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-pine/10 dark:border-gold/20 pb-4">
-              <div>
-                <h2 class="font-display font-bold text-2xl text-pine dark:text-gold-light">
-                  🎄 Crear Nuevo Sorteo Familiar
-                </h2>
-                <p class="text-xs sm:text-sm text-pine/65 dark:text-cream/70 mt-0.5">
-                  Configura el grupo, agrega a tu familia y reparte los códigos secretos por WhatsApp.
-                </p>
-              </div>
-              <button
-                type="button"
-                onclick="window.appActions.createDemoGroup()"
-                class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-gold/20 hover:bg-gold/30 text-pine dark:text-gold-light border border-gold/50 transition shrink-0"
-              >
-                🎁 Probar Demo Familiar
-              </button>
-            </div>
-
-            <form onsubmit="window.appActions.createGroup(event)" class="space-y-5">
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label class="block text-xs font-bold uppercase tracking-wide text-pine/70 dark:text-gold-light/80 mb-1.5">
-                    Nombre del Grupo *
-                  </label>
-                  <input
-                    id="input-group-name"
-                    type="text"
-                    required
-                    value="Navidad Familia Michi"
-                    placeholder="Ej: Navidad Familia 2026"
-                    class="w-full px-4 py-2.5 rounded-xl bg-cream/70 dark:bg-pine-dark border border-pine/15 dark:border-gold/25 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs font-bold uppercase tracking-wide text-pine/70 dark:text-gold-light/80 mb-1.5">
-                    Presupuesto sugerido
-                  </label>
-                  <input
-                    id="input-group-budget"
-                    type="text"
-                    value="$15.000 CLP"
-                    placeholder="Ej: $15.000 CLP"
-                    class="w-full px-4 py-2.5 rounded-xl bg-cream/70 dark:bg-pine-dark border border-pine/15 dark:border-gold/25 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs font-bold uppercase tracking-wide text-pine/70 dark:text-gold-light/80 mb-1.5">
-                    Fecha de entrega
-                  </label>
-                  <input
-                    id="input-group-date"
-                    type="date"
-                    value="2026-12-24"
-                    class="w-full px-4 py-2.5 rounded-xl bg-cream/70 dark:bg-pine-dark border border-pine/15 dark:border-gold/25 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-                  />
-                </div>
-              </div>
-
-              <!-- Lista de participantes -->
-              <div class="space-y-3">
-                <label class="block text-xs font-bold uppercase tracking-wide text-pine/70 dark:text-gold-light/80">
-                  Participantes (mínimo 3)
-                </label>
-                <div class="flex gap-2">
-                  <input
-                    id="input-new-participant"
-                    type="text"
-                    placeholder="Escribe un nombre (ej. Tía Paty) y presiona Agregar"
-                    onkeydown="if(event.key==='Enter'){event.preventDefault();window.appActions.addDraftParticipant();}"
-                    class="flex-1 px-4 py-2.5 rounded-xl bg-cream/70 dark:bg-pine-dark border border-pine/15 dark:border-gold/25 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-                  />
-                  <button
-                    type="button"
-                    onclick="window.appActions.addDraftParticipant()"
-                    class="px-4 py-2.5 rounded-xl text-sm font-bold bg-pine hover:bg-pine-light dark:bg-gold dark:hover:bg-gold-light text-cream dark:text-pine-dark transition shrink-0"
-                  >
-                    + Agregar
-                  </button>
-                </div>
-
-                <div class="flex flex-wrap gap-2 pt-1">
-                  ${state.draftParticipants.map((name, idx) => `
-                    <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-sm font-semibold bg-cream dark:bg-pine-dark border border-pine/15 dark:border-gold/30">
-                      <span>🐾 ${escapeHtml(name)}</span>
-                      <button
-                        type="button"
-                        onclick="window.appActions.removeDraftParticipant(${idx})"
-                        class="text-pine/45 hover:text-crimson dark:text-cream/50 dark:hover:text-crimson-light font-bold"
-                        aria-label="Eliminar ${escapeHtml(name)}"
-                      >✕</button>
-                    </span>
-                  `).join('')}
-                </div>
-              </div>
-
-              <div class="pt-2">
-                <button
-                  type="submit"
-                  class="w-full py-3.5 rounded-2xl font-bold text-base bg-crimson hover:bg-crimson-dark text-cream shadow-lg transition flex items-center justify-center gap-2"
-                >
-                  ✨ Crear Grupo y Pasar al Panel Admin
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      `;
-    }
-
-    // --- VISTA 2: PANEL DE ADMINISTRADOR ---
-    function renderAdminView(group) {
-      const adminCode = `${group.id}-${group.adminKey}`;
-      const participants = group.participants || [];
-      const drawn = Boolean(group.drawn && group.assignments);
-
-      const spoilerSection = drawn && state.showSpoilers
-        ? `
-          <div class="rounded-2xl border-2 border-crimson/40 bg-crimson/5 dark:bg-crimson/15 p-4 sm:p-5 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="font-display font-bold text-base sm:text-lg text-crimson dark:text-gold-light">
-                👀 Modo Spoiler Activo — Parejas del Sorteo
-              </h3>
-              <button
-                type="button"
-                onclick="window.appActions.toggleSpoilers()"
-                class="px-3 py-1.5 rounded-xl text-xs font-bold bg-pine text-cream dark:bg-gold dark:text-pine-dark"
-              >
-                🙈 Ocultar Spoilers
-              </button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              ${participants.map((p) => {
-                const targetId = group.assignments[p.id];
-                const target = participants.find((x) => x.id === targetId);
-                return `
-                  <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/90 dark:bg-pine-dark/90 border border-pine/10 dark:border-gold/20 text-sm">
-                    <span class="font-bold">${escapeHtml(p.name)}</span>
-                    <span class="text-crimson dark:text-gold-light font-semibold">🎁 ➜</span>
-                    <span class="font-bold text-pine dark:text-gold-light">${escapeHtml(target ? target.name : '—')}</span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        `
-        : '';
-
-      return `
-        <div class="space-y-6">
-          <!-- Cabecera Admin -->
-          <section class="rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div class="flex items-center gap-4">
-                ${svgTuxedoCat({ sizeClass: 'w-16 h-16 shrink-0' })}
-                <div>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-pine/10 dark:bg-gold/20 text-pine dark:text-gold-light">
-                      🎩 Panel de Administrador
-                    </span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${drawn ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">
-                      ${drawn ? '✅ Sorteo Realizado' : '⏳ Pendiente de Sortear'}
-                    </span>
-                  </div>
-                  <h1 class="font-display font-black text-2xl sm:text-3xl text-pine dark:text-cream mt-1">
-                    ${escapeHtml(group.name)}
-                  </h1>
-                  <p class="text-xs sm:text-sm text-pine/65 dark:text-cream/70 mt-0.5">
-                    💰 Presupuesto: <strong>${escapeHtml(group.budget || 'Libre')}</strong>
-                    ${group.eventDate ? ` · 📅 Entrega: <strong>${escapeHtml(group.eventDate)}</strong>` : ''}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onclick="window.appActions.goHome()"
-                class="self-start sm:self-center px-3.5 py-2 rounded-xl text-xs font-semibold border border-pine/15 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5 transition"
-              >
-                ← Volver al Inicio
-              </button>
-            </div>
-
-            <!-- Código de Administrador + Link Admin -->
-            <div class="rounded-2xl bg-cream/80 dark:bg-pine-dark/80 border border-gold/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-pine/65 dark:text-gold-light/80">
-                  🔐 Tu Código Secreto de Administrador (guárdalo para volver aquí)
-                </p>
-                <p class="font-mono font-extrabold text-lg sm:text-xl text-pine dark:text-gold-light tracking-wider mt-0.5">
-                  ${escapeHtml(adminCode)}
-                </p>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onclick="window.appActions.copyAdminCode('${escapeHtml(adminCode)}')"
-                  class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-pine border border-pine/15 dark:border-gold/30 hover:border-gold transition"
-                >
-                  📋 Copiar Código Admin
-                </button>
-                <button
-                  type="button"
-                  onclick="window.appActions.copyAdminLink()"
-                  class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pine text-cream dark:bg-gold dark:text-pine-dark hover:opacity-90 transition"
-                >
-                  🔑 Copiar mi Link Admin
-                </button>
-              </div>
-            </div>
-
-            <!-- Acciones principales del sorteo -->
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onclick="window.appActions.runDraw()"
-                class="px-5 py-3 rounded-2xl text-sm font-bold bg-crimson hover:bg-crimson-dark text-cream shadow-md transition"
-              >
-                ${drawn ? '🎲 Volver a Sortear' : '🎲 Realizar Sorteo Ahora'}
-              </button>
-
-              ${drawn ? `
-                <button
-                  type="button"
-                  onclick="window.appActions.toggleSpoilers()"
-                  class="px-4 py-3 rounded-2xl text-sm font-bold border border-crimson/40 text-crimson dark:text-gold-light hover:bg-crimson/10 transition"
-                >
-                  ${state.showSpoilers ? '🙈 Ocultar Spoilers' : '👀 Modo Spoiler (Ver parejas)'}
-                </button>
-              ` : ''}
-            </div>
-
-            ${spoilerSection}
-          </section>
-
-          <!-- Lista de participantes y códigos individuales -->
-          <section class="rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h2 class="font-display font-bold text-xl text-pine dark:text-gold-light">
-                  🐾 Participantes y Códigos Secretos Individuales (${participants.length})
-                </h2>
-                <p class="text-xs text-pine/65 dark:text-cream/70">
-                  Envía a cada persona su código o enlace privado por WhatsApp. Nadie podrá ver el sobre de los demás.
-                </p>
-              </div>
-            </div>
-
-            ${!drawn ? `
-              <form onsubmit="window.appActions.addParticipantToGroup(event)" class="flex gap-2">
-                <input
-                  id="admin-add-participant"
-                  type="text"
-                  required
-                  placeholder="Agregar otro familiar antes de sortear..."
-                  class="flex-1 px-4 py-2.5 rounded-xl bg-cream/70 dark:bg-pine-dark border border-pine/15 dark:border-gold/25 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-                />
-                <button type="submit" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-pine text-cream dark:bg-gold dark:text-pine-dark shrink-0">
-                  + Agregar
-                </button>
-              </form>
-            ` : ''}
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${participants.map((p) => {
-                const secretCode = `${group.id}-${p.id}`;
-                const wishesCount = (p.wishlist || []).length;
-                return `
-                  <div class="rounded-2xl border border-pine/12 dark:border-gold/20 bg-cream/60 dark:bg-pine-dark/70 p-4 space-y-3">
-                    <div class="flex items-start justify-between gap-2">
-                      <div class="flex items-center gap-3">
-                        <span class="w-10 h-10 rounded-xl bg-pine text-cream dark:bg-gold dark:text-pine-dark font-display font-bold flex items-center justify-center text-base shrink-0">
-                          ${escapeHtml(p.name.charAt(0).toUpperCase())}
-                        </span>
-                        <div>
-                          <p class="font-bold text-base text-pine dark:text-cream">${escapeHtml(p.name)}</p>
-                          <p class="text-xs text-pine/65 dark:text-cream/70">
-                            ${drawn
-                              ? (p.revealed ? '✅ Ya abrió su sobre' : '🎁 Sobre listo (sin abrir)')
-                              : '⏳ Esperando sorteo'}
-                            · 💡 ${wishesCount} ${wishesCount === 1 ? 'idea' : 'ideas'}
-                          </p>
-                        </div>
-                      </div>
-                      ${!drawn && participants.length > 3 ? `
-                        <button
-                          type="button"
-                          onclick="window.appActions.removeParticipantFromGroup('${escapeHtml(p.id)}')"
-                          class="text-xs text-pine/45 hover:text-crimson px-2 py-1 rounded-lg"
-                          title="Eliminar participante"
-                        >✕</button>
-                      ` : ''}
-                    </div>
-
-                    <!-- Código secreto personal -->
-                    <div class="flex items-center justify-between gap-2 bg-white/90 dark:bg-black/30 rounded-xl px-3 py-2 border border-pine/10 dark:border-gold/20">
-                      <span class="text-xs font-mono font-bold text-pine dark:text-gold-light">🎟️ ${escapeHtml(secretCode)}</span>
-                      <button
-                        type="button"
-                        onclick="window.appActions.copySecretCode('${escapeHtml(secretCode)}', '${escapeHtml(p.name)}')"
-                        class="text-xs font-bold text-crimson dark:text-gold-light hover:underline"
-                      >Copiar código</button>
-                    </div>
-
-                    <!-- Botones de envío -->
-                    <div class="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onclick="window.appActions.sendWhatsApp('${escapeHtml(p.id)}')"
-                        class="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
-                      >
-                        💬 WhatsApp
-                      </button>
-                      <button
-                        type="button"
-                        onclick="window.appActions.copyParticipantLink('${escapeHtml(p.id)}')"
-                        class="py-2 px-3 rounded-xl text-xs font-semibold border border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5 transition"
-                      >
-                        🔗 Link
-                      </button>
-                      <button
-                        type="button"
-                        onclick="window.appActions.openParticipantAsPreview('${escapeHtml(p.id)}')"
-                        class="py-2 px-3 rounded-xl text-xs font-semibold border border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5 transition"
-                        title="Entrar a este perfil"
-                      >
-                        👁️ Ver
-                      </button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </section>
-        </div>
-      `;
-    }
-
-    // --- VISTA 3: PERFIL PRIVADO DE PARTICIPANTE ---
-    function renderParticipantView(group, participantId) {
-      const participants = group.participants || [];
-      const me = participants.find((p) => p.id === participantId);
-
-      if (!me) {
-        return `
-          <div class="rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-pine/10 dark:border-gold/25 p-8 text-center space-y-4">
-            <p class="text-4xl">😿</p>
-            <h2 class="font-display font-bold text-2xl">Código no encontrado</h2>
-            <p class="text-sm text-pine/70 dark:text-cream/75">Revisa que hayas escrito bien tu código secreto personal.</p>
-            <button type="button" onclick="window.appActions.goHome()" class="px-5 py-2.5 rounded-xl bg-pine text-cream font-bold text-sm">
-              Volver al Inicio
-            </button>
-          </div>
-        `;
-      }
-
-      const drawn = Boolean(group.drawn && group.assignments && group.assignments[me.id]);
-      const target = drawn ? participants.find((p) => p.id === group.assignments[me.id]) : null;
-      const myWishlist = me.wishlist || [];
-      const targetWishlist = target ? (target.wishlist || []) : [];
-
-      return `
-        <div class="space-y-6">
-          <!-- Saludo personalizado -->
-          <section class="rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm text-center space-y-4">
-            <div class="flex justify-center">
-              ${svgBlackCat({ sizeClass: 'w-20 h-20' })}
-            </div>
-            <div>
-              <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-gold/20 text-pine dark:text-gold-light">
-                🎄 ${escapeHtml(group.name)}
-              </span>
-              <h1 class="font-display font-black text-3xl sm:text-4xl text-pine dark:text-cream mt-2">
-                ¡Hola, ${escapeHtml(me.name)}!
-              </h1>
-              <p class="text-xs sm:text-sm text-pine/65 dark:text-cream/75 mt-1">
-                💰 Presupuesto: <strong>${escapeHtml(group.budget || 'Libre')}</strong>
-                ${group.eventDate ? ` · 📅 Entrega: <strong>${escapeHtml(group.eventDate)}</strong>` : ''}
-              </p>
-            </div>
-
-            <!-- Sobre Secreto -->
-            <div class="max-w-lg mx-auto pt-2">
-              ${!drawn ? `
-                <div class="rounded-2xl bg-cream/80 dark:bg-pine-dark/80 border border-dashed border-gold/60 p-6 space-y-2">
-                  <p class="text-3xl">⏳</p>
-                  <p class="font-display font-bold text-lg">El sorteo aún no se ha realizado</p>
-                  <p class="text-xs text-pine/70 dark:text-cream/75">
-                    Mientras el Administrador presiona el botón de sorteo, ya puedes ir anotando tus ideas de regalo abajo.
-                  </p>
-                </div>
-              ` : !me.revealed ? `
-                <div class="rounded-3xl bg-gradient-to-br from-crimson to-crimson-dark text-cream p-7 shadow-xl border-2 border-gold/60 space-y-4">
-                  <p class="text-4xl animate-bounce">✉️</p>
-                  <h2 class="font-display font-bold text-2xl">¡Tu Sobre Secreto está listo!</h2>
-                  <p class="text-xs sm:text-sm text-cream/85">
-                    Asegúrate de que nadie esté mirando tu pantalla antes de abrirlo.
-                  </p>
-                  <button
-                    type="button"
-                    onclick="window.appActions.revealSecret('${escapeHtml(me.id)}')"
-                    class="px-6 py-3 rounded-2xl bg-gold hover:bg-gold-light text-pine-dark font-extrabold text-sm shadow-lg transition"
-                  >
-                    🎁 Abrir mi Sobre Secreto
-                  </button>
-                </div>
-              ` : `
-                <div class="envelope-reveal rounded-3xl bg-gradient-to-br from-pine to-pine-dark text-cream p-7 shadow-xl border-2 border-gold/60 space-y-3">
-                  <p class="text-xs uppercase tracking-widest text-gold-light font-bold">Tu Amigo Secreto es...</p>
-                  <p class="font-display font-black text-4xl sm:text-5xl text-gold-light drop-shadow-sm">
-                    🎁 ${escapeHtml(target ? target.name : '—')}
-                  </p>
-                  <p class="text-xs text-cream/80">
-                    ¡Shhh! Negrito te recuerda mantener el secreto hasta el día de entrega 🐾
-                  </p>
-                </div>
-              `}
-            </div>
-          </section>
-
-          <!-- Ideas de regalo de tu Amigo Secreto (en vivo) -->
-          ${drawn && me.revealed && target ? `
-            <section class="rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-gold/35 p-6 sm:p-7 shadow-sm space-y-4">
-              <div class="flex items-center gap-3">
-                ${svgCalicoCat({ sizeClass: 'w-14 h-14 shrink-0' })}
-                <div>
-                  <h2 class="font-display font-bold text-xl text-pine dark:text-gold-light">
-                    💡 Ideas de regalo de ${escapeHtml(target.name)}
-                  </h2>
-                  <p class="text-xs text-pine/65 dark:text-cream/70">
-                    Esta lista se actualiza en vivo apenas ${escapeHtml(target.name)} agregue sus deseos.
-                  </p>
-                </div>
-              </div>
-
-              ${targetWishlist.length ? `
-                <ul class="space-y-2.5">
-                  ${targetWishlist.map((item) => `
-                    <li class="rounded-2xl bg-cream/80 dark:bg-pine-dark/80 border border-pine/10 dark:border-gold/20 p-3.5 flex items-start gap-3">
-                      <span class="text-lg">🎁</span>
-                      <div class="text-sm text-pine dark:text-cream break-words">
-                        ${escapeHtml(item.text)}
-                      </div>
-                    </li>
-                  `).join('')}
-                </ul>
-              ` : `
-                <div class="rounded-2xl bg-cream/60 dark:bg-pine-dark/50 border border-dashed border-pine/20 dark:border-gold/25 p-5 text-center text-sm text-pine/65 dark:text-cream/70">
-                  Aún no ha subido ideas de regalo. ¡Vuelve a revisar pronto! ✨
-                </div>
-              `}
-            </section>
-          ` : ''}
-
-          <!-- Mi propia lista de deseos -->
-          <section class="rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm space-y-4">
-            <div>
-              <h2 class="font-display font-bold text-xl text-pine dark:text-gold-light">
-                ✨ Tu Lista de Deseos (en vivo)
-              </h2>
-              <p class="text-xs text-pine/65 dark:text-cream/70">
-                Escribe pistas, tallas, colores o enlaces para ayudar a quien te regalará.
-              </p>
-            </div>
-
-            <form onsubmit="window.appActions.addWish(event, '${escapeHtml(me.id)}')" class="flex flex-col sm:flex-row gap-2.5">
-              <input
-                id="wish-input"
-                type="text"
-                required
-                placeholder="Ej: Taza de gatitos, calcetines talla 38, chocolates..."
-                class="flex-1 px-4 py-3 rounded-xl bg-cream/70 dark:bg-pine-dark border border-pine/15 dark:border-gold/25 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-              />
-              <button
-                type="submit"
-                class="px-5 py-3 rounded-xl text-sm font-bold bg-crimson hover:bg-crimson-dark text-cream shadow-md transition shrink-0"
-              >
-                + Agregar Idea
-              </button>
-            </form>
-
-            ${myWishlist.length ? `
-              <ul class="space-y-2">
-                ${myWishlist.map((item) => `
-                  <li class="rounded-2xl bg-cream/70 dark:bg-pine-dark/70 border border-pine/10 dark:border-gold/20 px-4 py-3 flex items-center justify-between gap-3">
-                    <span class="text-sm text-pine dark:text-cream break-words">⭐ ${escapeHtml(item.text)}</span>
-                    <button
-                      type="button"
-                      onclick="window.appActions.removeWish('${escapeHtml(me.id)}', '${escapeHtml(item.id)}')"
-                      class="text-xs font-bold text-pine/45 hover:text-crimson dark:text-cream/45 dark:hover:text-crimson-light shrink-0 px-2 py-1"
-                      title="Eliminar idea"
-                    >✕</button>
-                  </li>
-                `).join('')}
-              </ul>
-            ` : `
-              <p class="text-xs text-pine/55 dark:text-cream/55 text-center py-2">
-                Todavía no has agregado ideas. ¡Sube al menos 2 para dar buenas pistas!
-              </p>
-            `}
-          </section>
-
-          <div class="text-center">
-            <button
-              type="button"
-              onclick="window.appActions.goHome()"
-              class="px-4 py-2 rounded-xl text-xs font-semibold border border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5 transition"
-            >
-              ← Salir de mi perfil
-            </button>
-          </div>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // ENRUTAMIENTO POR URL
-    // =========================================================================
-    function syncUrl(paramsObj) {
+    function updateUrlParams(paramsObj) {
       try {
         const url = new URL(window.location.href);
         url.search = '';
@@ -1837,134 +890,1535 @@
       } catch (_) {}
     }
 
+    // =========================================================================
+    // 5. SISTEMA ANTI-CACHÉ AUTOMÁTICO PARA CELULARES
+    // =========================================================================
+    async function checkAppVersion() {
+      try {
+        if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+        const res = await fetch(`${getBaseUrl()}?nocache=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const html = await res.text();
+        const match = html.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+        if (match && match[1] && match[1] !== APP_VERSION) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('v', match[1]);
+          window.location.replace(url.toString());
+        }
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 6. GRUPOS GUARDADOS LOCALMENTE (MIS GRUPOS CREADOS)
+    // =========================================================================
+    function getSavedAdminGroups() {
+      try {
+        const raw = localStorage.getItem(MY_GROUPS_STORAGE_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        return Array.isArray(list) ? list : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveAdminGroupToLocal(group) {
+      if (!group || !group.id || !group.adminKey) return;
+      try {
+        const list = getSavedAdminGroups().filter((g) => g.id !== group.id);
+        list.unshift({
+          id: group.id,
+          name: group.name,
+          adminKey: group.adminKey,
+          drawn: !!group.drawn,
+          count: (group.participants || []).length,
+          updatedAt: Date.now()
+        });
+        localStorage.setItem(MY_GROUPS_STORAGE_KEY, JSON.stringify(list.slice(0, 12)));
+      } catch (_) {}
+    }
+
+    function removeSavedAdminGroupLocal(groupId) {
+      try {
+        const list = getSavedAdminGroups().filter((g) => g.id !== groupId);
+        localStorage.setItem(MY_GROUPS_STORAGE_KEY, JSON.stringify(list));
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 7. ILUSTRACIONES SVG DE LOS 3 MICHIS
+    // =========================================================================
+    function svgBlackCat({ sizeClass = 'w-20 h-20' } = {}) {
+      return `
+        <svg class="${sizeClass} drop-shadow-md" viewBox="0 0 120 120" fill="none">
+          <!-- Sombra -->
+          <ellipse cx="60" cy="106" rx="32" ry="7" fill="currentColor" class="text-pine/20 dark:text-black/60"/>
+          <!-- Colita curvada -->
+          <path d="M80 94C96 92 102 78 96 64" stroke="#18191F" stroke-width="8" stroke-linecap="round"/>
+          <!-- Cuerpo -->
+          <ellipse cx="60" cy="84" rx="25" ry="22" fill="#1C1D24"/>
+          <!-- Orejas -->
+          <path d="M39 50L35 28L52 40Z" fill="#1C1D24"/>
+          <path d="M81 50L85 28L68 40Z" fill="#1C1D24"/>
+          <path d="M40 46L38 33L49 41Z" fill="#E68A9A" opacity="0.55"/>
+          <path d="M80 46L82 33L71 41Z" fill="#E68A9A" opacity="0.55"/>
+          <!-- Cabeza -->
+          <ellipse cx="60" cy="54" rx="24" ry="21" fill="#1C1D24"/>
+          <!-- Gorro navideño rojo -->
+          <path d="M42 36C48 16 74 14 86 27C77 29 73 33 77 36H42Z" fill="#C0392B"/>
+          <rect x="40" y="33" width="39" height="6.5" rx="3.25" fill="#FBF7F0"/>
+          <circle cx="87" cy="27" r="5" fill="#FBF7F0"/>
+          <!-- Ojos amarillos ovalados -->
+          <ellipse cx="50" cy="53" rx="4.2" ry="5.5" fill="#F4CE52"/>
+          <ellipse cx="70" cy="53" rx="4.2" ry="5.5" fill="#F4CE52"/>
+          <ellipse cx="50" cy="53" rx="1.7" ry="3.8" fill="#111"/>
+          <ellipse cx="70" cy="53" rx="1.7" ry="3.8" fill="#111"/>
+          <circle cx="48.8" cy="51" r="1.2" fill="#FFF"/>
+          <circle cx="68.8" cy="51" r="1.2" fill="#FFF"/>
+          <!-- Bigotes -->
+          <path d="M29 55H41M28 60H41M79 55H91M79 60H92" stroke="#9CA3AF" stroke-width="1.6" stroke-linecap="round" opacity="0.75"/>
+          <!-- Nariz y sonrisa -->
+          <path d="M57.5 59.5L60 62L62.5 59.5Z" fill="#F29AA8"/>
+          <path d="M55 64.5Q60 68 65 64.5" stroke="#D1D5DB" stroke-width="1.6" stroke-linecap="round"/>
+          <!-- Collar rojo con cascabel dorado -->
+          <path d="M43 72Q60 80 77 72" stroke="#C0392B" stroke-width="5.5" stroke-linecap="round"/>
+          <circle cx="60" cy="77.5" r="4.2" fill="#F2C96B" stroke="#A67C2E" stroke-width="1"/>
+        </svg>
+      `;
+    }
+
+    function svgTuxedoCat({ sizeClass = 'w-20 h-20' } = {}) {
+      return `
+        <svg class="${sizeClass} drop-shadow-md" viewBox="0 0 120 120" fill="none">
+          <!-- Sombra -->
+          <ellipse cx="60" cy="106" rx="32" ry="7" fill="currentColor" class="text-pine/20 dark:text-black/60"/>
+          <!-- Colita -->
+          <path d="M80 94C96 92 102 78 96 64" stroke="#1E232B" stroke-width="8" stroke-linecap="round"/>
+          <!-- Cuerpo tuxedo -->
+          <ellipse cx="60" cy="84" rx="25" ry="22" fill="#1F242D"/>
+          <!-- Pechito blanco -->
+          <ellipse cx="60" cy="87" rx="13" ry="15" fill="#FBF7F0"/>
+          <!-- Patitas delanteras blancas -->
+          <ellipse cx="48" cy="102" rx="7" ry="4.5" fill="#FBF7F0"/>
+          <ellipse cx="72" cy="102" rx="7" ry="4.5" fill="#FBF7F0"/>
+          <!-- Orejas -->
+          <path d="M39 50L35 28L52 40Z" fill="#1F242D"/>
+          <path d="M81 50L85 28L68 40Z" fill="#1F242D"/>
+          <path d="M40 46L38 33L49 41Z" fill="#F29AA8" opacity="0.7"/>
+          <path d="M80 46L82 33L71 41Z" fill="#F29AA8" opacity="0.7"/>
+          <!-- Cabeza -->
+          <ellipse cx="60" cy="54" rx="24" ry="21" fill="#1F242D"/>
+          <!-- Hocico blanco tuxedo -->
+          <path d="M45 60C47 52 56 52 60 56C64 52 73 52 75 60C75 69 68 74 60 74C52 74 45 69 45 60Z" fill="#FBF7F0"/>
+          <!-- Gorro navideño verde pino con borde dorado -->
+          <path d="M42 36C48 16 74 14 86 27C77 29 73 33 77 36H42Z" fill="#1E5A45"/>
+          <rect x="40" y="33" width="39" height="6.5" rx="3.25" fill="#E5B84B"/>
+          <circle cx="87" cy="27" r="5" fill="#FBF7F0"/>
+          <!-- Ojos verdes menta -->
+          <circle cx="50" cy="52" r="4.8" fill="#5CE1A6"/>
+          <circle cx="70" cy="52" r="4.8" fill="#5CE1A6"/>
+          <circle cx="50" cy="52" r="2.2" fill="#111"/>
+          <circle cx="70" cy="52" r="2.2" fill="#111"/>
+          <circle cx="48.5" cy="50.5" r="1.2" fill="#FFF"/>
+          <circle cx="68.5" cy="50.5" r="1.2" fill="#FFF"/>
+          <!-- Nariz y sonrisa -->
+          <path d="M57.5 59.5L60 62L62.5 59.5Z" fill="#F29AA8"/>
+          <path d="M54.5 64.5Q60 68.5 65.5 64.5" stroke="#1F242D" stroke-width="1.7" stroke-linecap="round"/>
+          <!-- Humita roja con centro dorado -->
+          <path d="M50 74L60 78.5L50 83Z" fill="#C0392B"/>
+          <path d="M70 74L60 78.5L70 83Z" fill="#C0392B"/>
+          <circle cx="60" cy="78.5" r="3" fill="#F2C96B"/>
+        </svg>
+      `;
+    }
+
+    function svgCalicoCat({ sizeClass = 'w-20 h-20' } = {}) {
+      return `
+        <svg class="${sizeClass} drop-shadow-md" viewBox="0 0 120 120" fill="none">
+          <!-- Sombra -->
+          <ellipse cx="60" cy="106" rx="32" ry="7" fill="currentColor" class="text-pine/20 dark:text-black/60"/>
+          <!-- Colita naranja -->
+          <path d="M80 94C96 92 102 78 96 64" stroke="#DF7A3B" stroke-width="8" stroke-linecap="round"/>
+          <!-- Cuerpo blanco -->
+          <ellipse cx="60" cy="84" rx="25" ry="22" fill="#FBF7F0"/>
+          <!-- Manchas calicó en cuerpo -->
+          <path d="M36 82C38 71 49 71 53 81C56 89 47 97 38 92C36 89 35 85 36 82Z" fill="#DF7A3B"/>
+          <path d="M68 77C77 75 84 82 82 91C79 98 69 98 66 90C64 84 65 79 68 77Z" fill="#22242A"/>
+          <!-- Orejas -->
+          <path d="M39 50L35 28L52 40Z" fill="#DF7A3B"/>
+          <path d="M81 50L85 28L68 40Z" fill="#22242A"/>
+          <path d="M40 46L38 33L49 41Z" fill="#F7B7C2" opacity="0.65"/>
+          <path d="M80 46L82 33L71 41Z" fill="#F7B7C2" opacity="0.5"/>
+          <!-- Cabeza blanca -->
+          <ellipse cx="60" cy="54" rx="24" ry="21" fill="#FBF7F0"/>
+          <!-- Manchas calicó en cabeza -->
+          <path d="M36 52C37 36 50 32 58 34C54 44 48 53 36 52Z" fill="#DF7A3B"/>
+          <path d="M84 52C83 36 70 32 62 34C66 44 72 53 84 52Z" fill="#22242A"/>
+          <!-- Ojos ámbar -->
+          <circle cx="50" cy="54" r="4.5" fill="#D97706"/>
+          <circle cx="70" cy="54" r="4.5" fill="#D97706"/>
+          <circle cx="50" cy="54" r="2.1" fill="#1A120B"/>
+          <circle cx="70" cy="54" r="2.1" fill="#1A120B"/>
+          <circle cx="48.6" cy="52.5" r="1.2" fill="#FFF"/>
+          <circle cx="68.6" cy="52.5" r="1.2" fill="#FFF"/>
+          <!-- Nariz y sonrisa -->
+          <path d="M57.5 60.5L60 63L62.5 60.5Z" fill="#F29AA8"/>
+          <path d="M55 65.5Q60 69 65 65.5" stroke="#374151" stroke-width="1.6" stroke-linecap="round"/>
+          <!-- Bufanda roja con caída lateral -->
+          <path d="M42 72Q60 80 78 72" stroke="#C0392B" stroke-width="7" stroke-linecap="round"/>
+          <path d="M68 74L74 88" stroke="#C0392B" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M69 78L73 86" stroke="#E04F3E" stroke-width="1.8" stroke-linecap="round" opacity="0.6"/>
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // 8. CONEXIÓN CON FIREBASE FIRESTORE Y MODO DEMO LOCAL
+    // =========================================================================
+    function setConnectionBadge(mode) {
+      const badge = document.getElementById('connection-badge');
+      if (!badge) return;
+      if (mode === 'firebase') {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> En vivo (Firebase)';
+      } else {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-gold"></span> Modo Demo Local';
+      }
+    }
+
+    async function initFirebase() {
+      try {
+        let cfg = null;
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+          if (typeof __app_id !== 'undefined' && __app_id) state.appId = __app_id;
+        } else if (MI_FIREBASE_CONFIG.apiKey && !MI_FIREBASE_CONFIG.apiKey.includes('PEGA_AQUI')) {
+          cfg = MI_FIREBASE_CONFIG;
+        }
+
+        if (!cfg || !cfg.apiKey) {
+          state.mode = 'demo';
+          setConnectionBadge('demo');
+          return;
+        }
+
+        const app = initializeApp(cfg);
+        state.auth = getAuth(app);
+        state.db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(state.auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(state.auth);
+        }
+
+        state.mode = 'firebase';
+        setConnectionBadge('firebase');
+      } catch (err) {
+        console.warn('Usando Modo Demo Local:', err);
+        state.mode = 'demo';
+        setConnectionBadge('demo');
+      }
+    }
+
+    function getGroupDocRef(groupId) {
+      return doc(state.db, 'artifacts', state.appId, 'public', 'data', 'michi_groups', groupId);
+    }
+
+    async function saveGroup(groupData) {
+      if (!groupData || !groupData.id) return;
+      groupData.updatedAt = Date.now();
+      if (state.mode === 'firebase' && state.db) {
+        await setDoc(getGroupDocRef(groupData.id), groupData);
+      } else {
+        localStorage.setItem(DEMO_STORAGE_PREFIX + groupData.id, JSON.stringify(groupData));
+      }
+      if (state.adminKey && groupData.adminKey === state.adminKey) {
+        saveAdminGroupToLocal(groupData);
+      }
+    }
+
+    async function fetchGroupOnce(groupId) {
+      const cleanId = (groupId || '').trim().toUpperCase();
+      if (!cleanId) return null;
+      if (state.mode === 'firebase' && state.db) {
+        const snap = await getDoc(getGroupDocRef(cleanId));
+        return snap.exists() ? snap.data() : null;
+      }
+      try {
+        const raw = localStorage.getItem(DEMO_STORAGE_PREFIX + cleanId);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function detachGroupListener() {
+      if (typeof state.unsubGroup === 'function') {
+        state.unsubGroup();
+        state.unsubGroup = null;
+      }
+    }
+
+    function subscribeToGroup(groupId) {
+      detachGroupListener();
+      if (state.mode === 'firebase' && state.db) {
+        state.unsubGroup = onSnapshot(getGroupDocRef(groupId), (snap) => {
+          if (snap.exists()) {
+            state.group = snap.data();
+            if (state.adminKey && state.group.adminKey === state.adminKey) {
+              saveAdminGroupToLocal(state.group);
+            }
+            render();
+          }
+        });
+      }
+    }
+
     async function loadFromUrl() {
       const params = new URLSearchParams(window.location.search);
       const g = (params.get('g') || '').trim().toUpperCase();
       const admin = (params.get('admin') || '').trim().toUpperCase();
       const p = (params.get('p') || '').trim().toUpperCase();
 
-      if (!g) {
-        state.view = 'home';
-        state.group = null;
-        render();
-        return;
+      if (g) {
+        const found = await fetchGroupOnce(g);
+        if (found) {
+          state.group = found;
+          subscribeToGroup(found.id);
+          if (admin && found.adminKey === admin) {
+            state.adminKey = admin;
+            state.participantCode = null;
+            state.view = 'admin';
+            saveAdminGroupToLocal(found);
+            render();
+            return;
+          }
+          if (p) {
+            const exists = (found.participants || []).some((x) => x.code === p);
+            if (exists) {
+              state.participantCode = p;
+              state.adminKey = null;
+              state.view = 'participant';
+              render();
+              return;
+            }
+          }
+        } else {
+          showToast('No encontramos ese grupo. Verifica el enlace o código.');
+        }
       }
-
-      state.loading = true;
+      state.view = 'home';
       render();
-
-      const existing = await fetchGroupOnce(g);
-      state.loading = false;
-
-      if (!existing) {
-        showToast('No encontramos ese grupo. Verifica el código.', 'error');
-        state.view = 'home';
-        syncUrl({});
-        render();
-        return;
-      }
-
-      if (admin && existing.adminKey && admin === existing.adminKey.toUpperCase()) {
-        openAdminSession(existing.id, existing.adminKey);
-      } else if (p) {
-        openParticipantSession(existing.id, p);
-      } else {
-        state.view = 'home';
-        render();
-      }
-    }
-
-    function openAdminSession(groupId, adminKey) {
-      state.view = 'admin';
-      state.groupId = groupId;
-      state.adminKey = adminKey;
-      state.participantId = null;
-      state.showSpoilers = false;
-      syncUrl({ g: groupId, admin: adminKey, v: APP_VERSION });
-
-      subscribeToGroup(groupId, (data) => {
-        if (!data) {
-          showToast('El grupo ya no está disponible.', 'error');
-          state.view = 'home';
-          state.group = null;
-          render();
-          return;
-        }
-        state.group = data;
-        rememberAdminGroup(data);
-        render();
-      });
-    }
-
-    function openParticipantSession(groupId, participantId) {
-      state.view = 'participant';
-      state.groupId = groupId;
-      state.participantId = participantId;
-      state.adminKey = null;
-      syncUrl({ g: groupId, p: participantId, v: APP_VERSION });
-
-      subscribeToGroup(groupId, (data) => {
-        if (!data) {
-          showToast('No encontramos este grupo.', 'error');
-          state.view = 'home';
-          state.group = null;
-          render();
-          return;
-        }
-        state.group = data;
-        render();
-      });
     }
 
     // =========================================================================
-    // ACCIONES INTERACTIVAS DE LA INTERFAZ
+    // 9. ALGORITMO DE SORTEO (DERANGEMENT) Y ANIMACIÓN NAVIDEÑA
+    // =========================================================================
+    function generateDerangement(participants) {
+      const ids = participants.map((p) => p.id);
+      if (ids.length < 2) return null;
+
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const shuffled = [...ids];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const valid = ids.every((id, idx) => shuffled[idx] !== id);
+        if (valid) {
+          const map = {};
+          ids.forEach((id, idx) => {
+            map[id] = shuffled[idx];
+          });
+          return map;
+        }
+      }
+      return null;
+    }
+
+    function launchDrawConfetti() {
+      const layer = document.getElementById('draw-confetti-layer');
+      if (!layer) return;
+      layer.innerHTML = '';
+      const colors = ['#C0392B', '#F2C96B', '#1E4D3E', '#7DD3FC', '#F472B6', '#FBF7F0'];
+      for (let i = 0; i < 42; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'confetti-piece';
+        piece.style.left = `${Math.random() * 100}%`;
+        piece.style.width = `${Math.random() * 7 + 5}px`;
+        piece.style.height = `${Math.random() * 10 + 6}px`;
+        piece.style.backgroundColor = colors[i % colors.length];
+        piece.style.animationDelay = `${Math.random() * 0.35}s`;
+        layer.appendChild(piece);
+      }
+    }
+
+    function playDrawAnimation(participants, onComplete) {
+      const overlay = document.getElementById('draw-overlay');
+      const stageText = document.getElementById('draw-stage-text');
+      const nameA = document.getElementById('draw-name-a');
+      const nameB = document.getElementById('draw-name-b');
+      const bar = document.getElementById('draw-progress-bar');
+      const giftIcon = document.getElementById('draw-gift-icon');
+      const confettiLayer = document.getElementById('draw-confetti-layer');
+
+      if (!overlay) {
+        onComplete();
+        return;
+      }
+
+      const cats = state.group?.cats || { black: 'Negrito', tuxedo: 'Tuxy', calico: 'Calí' };
+      const names = participants.map((p) => p.name);
+      confettiLayer.innerHTML = '';
+      giftIcon.textContent = '🎁';
+      giftIcon.classList.add('gift-shake');
+      bar.style.width = '12%';
+      stageText.textContent = `🐈‍⬛ ${cats.black} está mezclando los sobres secretos...`;
+
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+
+      const spinInterval = setInterval(() => {
+        const a = names[Math.floor(Math.random() * names.length)] || '🐾';
+        const b = names[Math.floor(Math.random() * names.length)] || '🐾';
+        nameA.textContent = a;
+        nameB.textContent = b;
+      }, 110);
+
+      setTimeout(() => {
+        bar.style.width = '48%';
+        stageText.textContent = `🎩 ${cats.tuxedo} verifica que nadie se saque a sí mismo...`;
+      }, 900);
+
+      setTimeout(() => {
+        bar.style.width = '82%';
+        stageText.textContent = `🐾 ${cats.calico} está sellando cada sobre con cariño...`;
+      }, 1800);
+
+      setTimeout(async () => {
+        clearInterval(spinInterval);
+        bar.style.width = '100%';
+        giftIcon.classList.remove('gift-shake');
+        giftIcon.textContent = '🎉';
+        nameA.textContent = 'Sobres';
+        nameB.textContent = '¡Listos!';
+        stageText.textContent = '✨ ¡Sorteo completado con éxito!';
+        launchDrawConfetti();
+        await onComplete();
+      }, 2600);
+
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }, 3700);
+    }
+
+    // =========================================================================
+    // 10. RENDERIZADO DE VISTAS
+    // =========================================================================
+    function render() {
+      const root = document.getElementById('app-root');
+      if (!root) return;
+      if (state.view === 'create') {
+        root.innerHTML = renderCreateView();
+      } else if (state.view === 'admin' && state.group) {
+        root.innerHTML = renderAdminView();
+      } else if (state.view === 'participant' && state.group) {
+        root.innerHTML = renderParticipantView();
+      } else {
+        root.innerHTML = renderHomeView();
+      }
+    }
+
+    function renderHomeView() {
+      const savedGroups = getSavedAdminGroups();
+      const cats = state.draft.cats;
+
+      return `
+        <div class="space-y-8">
+          <!-- Hero Principal -->
+          <section class="rounded-3xl bg-white/80 dark:bg-[#0D231B]/85 backdrop-blur-sm border border-pine/10 dark:border-gold/25 p-6 sm:p-10 shadow-sm text-center space-y-6 relative overflow-hidden">
+            <div class="flex flex-col items-center justify-center space-y-3">
+              <span class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-gold/15 dark:bg-gold/20 text-pine dark:text-gold-light border border-gold/35 shadow-sm">
+                🎄 Amigo Secreto Familiar en Vivo ✨
+              </span>
+
+              <div class="relative inline-flex items-center justify-center gap-2 sm:gap-3 pt-1">
+                <span class="text-2xl sm:text-3xl animate-pulse">✨</span>
+                <h1 class="relative font-display font-black text-4xl sm:text-6xl tracking-tight title-festive px-1">
+                  Michi Secreto
+                  <svg class="w-9 h-9 sm:w-11 sm:h-11 absolute -top-5 -right-5 sm:-top-6 sm:-right-6 rotate-12 drop-shadow-md" viewBox="0 0 24 24" fill="none">
+                    <path d="M4 17C6 7 15 4 21 10C18 12 16 14 18 17H4Z" fill="#C0392B"/>
+                    <rect x="3" y="15" width="16" height="3.5" rx="1.75" fill="#FBF7F0"/>
+                    <circle cx="21" cy="10" r="2.5" fill="#FBF7F0"/>
+                  </svg>
+                </h1>
+                <span class="text-2xl sm:text-3xl animate-pulse">✨</span>
+              </div>
+
+              <div class="w-28 h-0.5 rounded-full bg-gradient-to-r from-transparent via-gold to-transparent"></div>
+
+              <p class="font-display font-bold text-lg sm:text-xl text-pine dark:text-cream/95 pt-1">
+                Organiza tu Navidad junto a tus <span class="text-crimson dark:text-gold-light">3 Michis</span>
+              </p>
+              <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70 max-w-lg mx-auto">
+                Cada familiar recibe su sobre privado por WhatsApp, descubre a su Amigo Secreto y actualiza sus ideas de regalo en tiempo real.
+              </p>
+            </div>
+
+            <!-- Escenario interactivo de los 3 Michis -->
+            <div class="pt-2">
+              <div class="grid grid-cols-3 gap-2.5 sm:gap-5 max-w-2xl mx-auto items-stretch">
+                <button type="button" onclick="window.appActions.petCat(this, 'black')" class="pet-card flex flex-col items-center justify-center p-3 sm:p-5 rounded-2xl bg-cream/75 dark:bg-[#091A14]/85 border border-pine/15 dark:border-gold/25 hover:border-gold/50 transition focus:outline-none">
+                  ${svgBlackCat({ sizeClass: 'w-20 h-20 sm:w-28 sm:h-28' })}
+                  <span class="font-bold text-xs sm:text-base text-pine dark:text-cream mt-2">${escapeHtml(cats.black)}</span>
+                  <span class="text-[10px] sm:text-xs text-pine/65 dark:text-gold-light/85 mt-0.5">Guarda el secreto</span>
+                </button>
+
+                <button type="button" onclick="window.appActions.petCat(this, 'tuxedo')" class="pet-card flex flex-col items-center justify-center p-3 sm:p-5 rounded-2xl bg-cream/75 dark:bg-[#091A14]/85 border border-gold/45 dark:border-gold/45 shadow-sm hover:border-gold transition focus:outline-none">
+                  ${svgTuxedoCat({ sizeClass: 'w-20 h-20 sm:w-28 sm:h-28' })}
+                  <span class="font-bold text-xs sm:text-base text-pine dark:text-cream mt-2">${escapeHtml(cats.tuxedo)}</span>
+                  <span class="text-[10px] sm:text-xs text-pine/65 dark:text-gold-light/85 mt-0.5">Anfitrión Admin</span>
+                </button>
+
+                <button type="button" onclick="window.appActions.petCat(this, 'calico')" class="pet-card flex flex-col items-center justify-center p-3 sm:p-5 rounded-2xl bg-cream/75 dark:bg-[#091A14]/85 border border-pine/15 dark:border-gold/25 hover:border-gold/50 transition focus:outline-none">
+                  ${svgCalicoCat({ sizeClass: 'w-20 h-20 sm:w-28 sm:h-28' })}
+                  <span class="font-bold text-xs sm:text-base text-pine dark:text-cream mt-2">${escapeHtml(cats.calico)}</span>
+                  <span class="text-[10px] sm:text-xs text-pine/65 dark:text-gold-light/85 mt-0.5">Curadora de ideas</span>
+                </button>
+              </div>
+              <p class="text-[11px] text-pine/55 dark:text-cream/55 mt-3">👆 Toca o acaricia a tus 3 michis</p>
+            </div>
+
+            <!-- Botones principales -->
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onclick="window.appActions.goCreate()"
+                class="w-full sm:w-auto px-6 py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-crimson hover:bg-crimson-dark text-cream shadow-lg shadow-crimson/20 transition transform hover:-translate-y-0.5"
+              >
+                ✨ Crear Nuevo Sorteo
+              </button>
+              <button
+                type="button"
+                onclick="window.appActions.startDemo()"
+                class="w-full sm:w-auto px-6 py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-pine/10 hover:bg-pine/15 dark:bg-gold/15 dark:hover:bg-gold/25 text-pine dark:text-gold-light border border-pine/15 dark:border-gold/30 transition"
+              >
+                🎁 Probar Demo Familiar
+              </button>
+            </div>
+          </section>
+
+          <!-- Ingresar con código privado o código Admin -->
+          <section class="rounded-3xl bg-white/80 dark:bg-[#0D231B]/85 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm max-w-2xl mx-auto">
+            <div class="flex items-start gap-3 mb-4">
+              <span class="text-2xl">🔑</span>
+              <div>
+                <h2 class="font-display font-bold text-lg sm:text-xl text-pine dark:text-gold-light">Ingresar con Código</h2>
+                <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70">
+                  Sirve tanto para tu <strong>Código Privado de familiar</strong> (ej. <code class="font-mono font-bold">M7K4-A9B2</code>) como para tu <strong>Código de Administrador</strong>.
+                </p>
+              </div>
+            </div>
+            <form onsubmit="window.appActions.enterWithCode(event)" class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="home-code-input"
+                type="text"
+                placeholder="Ej: M7K4-A9B2"
+                autocomplete="off"
+                class="flex-1 px-4 py-3 rounded-2xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 font-mono uppercase tracking-wider text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-gold"
+              />
+              <button
+                type="submit"
+                class="px-6 py-3 rounded-2xl font-bold text-sm bg-pine hover:bg-pine-light dark:bg-gold dark:hover:bg-gold-light text-cream dark:text-pine-dark shadow-md transition shrink-0"
+              >
+                Entrar →
+              </button>
+            </form>
+          </section>
+
+          <!-- Mis Grupos Creados -->
+          ${savedGroups.length > 0 ? `
+            <section class="rounded-3xl bg-white/80 dark:bg-[#0D231B]/85 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm max-w-2xl mx-auto space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-2xl">🎩</span>
+                  <div>
+                    <h2 class="font-display font-bold text-lg sm:text-xl text-pine dark:text-gold-light">Mis Grupos Creados</h2>
+                    <p class="text-xs text-pine/65 dark:text-cream/65">Acceso rápido a tus paneles de Administrador en este navegador.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="space-y-3">
+                ${savedGroups.map((g) => `
+                  <div class="p-4 rounded-2xl bg-cream/80 dark:bg-[#081712] border border-pine/10 dark:border-gold/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-sm sm:text-base text-pine dark:text-cream truncate">${escapeHtml(g.name)}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${g.drawn ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">
+                          ${g.drawn ? '✅ Sorteado' : '⏳ Sin sortear'}
+                        </span>
+                      </div>
+                      <p class="text-xs text-pine/65 dark:text-cream/65 font-mono">
+                        Código Admin: <strong>${escapeHtml(g.id)}-${escapeHtml(g.adminKey)}</strong>
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onclick="window.appActions.copyTextAction('${escapeHtml(g.id)}-${escapeHtml(g.adminKey)}', '🔑 Código Admin copiado')"
+                        class="px-3 py-2 rounded-xl text-xs font-semibold border border-pine/15 dark:border-gold/25 hover:bg-pine/5 dark:hover:bg-white/5 transition"
+                        title="Copiar código Admin"
+                      >
+                        📋
+                      </button>
+                      <button
+                        type="button"
+                        onclick="window.appActions.openSavedAdminGroup('${escapeHtml(g.id)}', '${escapeHtml(g.adminKey)}')"
+                        class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-pine hover:bg-pine-light dark:bg-gold dark:hover:bg-gold-light text-cream dark:text-pine-dark transition"
+                      >
+                        ⚙️ Gestionar Grupo
+                      </button>
+                      <button
+                        type="button"
+                        onclick="window.appActions.removeSavedAdminGroup('${escapeHtml(g.id)}')"
+                        class="px-2.5 py-2 rounded-xl text-xs font-semibold text-crimson hover:bg-crimson/10 transition"
+                        title="Quitar de esta lista"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderCreateView() {
+      const d = state.draft;
+      return `
+        <div class="max-w-2xl mx-auto space-y-6">
+          <button type="button" onclick="window.appActions.goHome()" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-pine/70 dark:text-gold-light/80 hover:text-crimson transition">
+            ← Volver al inicio
+          </button>
+
+          <div class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm space-y-6">
+            <div class="flex items-center gap-3">
+              ${svgTuxedoCat({ sizeClass: 'w-14 h-14 shrink-0' })}
+              <div>
+                <h1 class="font-display font-bold text-2xl text-pine dark:text-gold-light">Crear Nuevo Sorteo</h1>
+                <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70">Configura tu grupo familiar y agrega a todos los participantes.</p>
+              </div>
+            </div>
+
+            <form onsubmit="window.appActions.createGroup(event)" class="space-y-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light/80 mb-1.5">Nombre del Grupo</label>
+                  <input id="create-name" type="text" required value="${escapeHtml(d.name)}" class="w-full px-4 py-3 rounded-2xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light/80 mb-1.5">Presupuesto sugerido</label>
+                  <input id="create-budget" type="text" value="${escapeHtml(d.budget)}" placeholder="$15.000 CLP" class="w-full px-4 py-3 rounded-2xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light/80 mb-1.5">Fecha de entrega</label>
+                  <input id="create-date" type="date" value="${escapeHtml(d.eventDate)}" class="w-full px-4 py-3 rounded-2xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+                </div>
+              </div>
+
+              <!-- Participantes -->
+              <div class="space-y-3 pt-2 border-t border-pine/10 dark:border-gold/15">
+                <label class="block text-xs font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light/80">
+                  Participantes (${d.participants.length} — mínimo 3)
+                </label>
+
+                <div class="flex gap-2">
+                  <input
+                    id="draft-participant-input"
+                    type="text"
+                    placeholder="Nombre del familiar (ej: Tía Ana)"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault();window.appActions.addDraftParticipant();}"
+                    class="flex-1 px-4 py-2.5 rounded-2xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
+                  />
+                  <button
+                    type="button"
+                    onclick="window.appActions.addDraftParticipant()"
+                    class="px-4 py-2.5 rounded-2xl font-bold text-sm bg-pine/10 hover:bg-pine/20 dark:bg-gold/20 dark:hover:bg-gold/30 text-pine dark:text-gold-light transition"
+                  >
+                    + Agregar
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                  ${d.participants.map((name, idx) => `
+                    <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-cream-dark dark:bg-pine-dark border border-pine/15 dark:border-gold/25">
+                      <span>🎅 ${escapeHtml(name)}</span>
+                      <button type="button" onclick="window.appActions.removeDraftParticipant(${idx})" class="text-crimson hover:opacity-75 font-bold">✕</button>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                class="w-full py-3.5 rounded-2xl font-bold text-base bg-crimson hover:bg-crimson-dark text-cream shadow-lg shadow-crimson/20 transition"
+              >
+                🎄 Crear Grupo y Abrir Panel Admin
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminView() {
+      const g = state.group;
+      const participants = g.participants || [];
+      const adminFullCode = `${g.id}-${g.adminKey}`;
+      const byId = Object.fromEntries(participants.map((p) => [p.id, p]));
+
+      return `
+        <div class="space-y-6">
+          <!-- Cabecera Admin -->
+          <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div class="flex items-center gap-3.5">
+                ${svgTuxedoCat({ sizeClass: 'w-16 h-16 shrink-0' })}
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-pine/10 dark:bg-gold/20 text-pine dark:text-gold-light">🎩 Panel de Administrador</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${g.drawn ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">
+                      ${g.drawn ? '✅ Sorteo realizado' : '⏳ Pendiente de sorteo'}
+                    </span>
+                  </div>
+                  <h1 class="font-display font-bold text-2xl sm:text-3xl text-pine dark:text-cream mt-1">${escapeHtml(g.name)}</h1>
+                  <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70 mt-0.5">
+                    💰 ${escapeHtml(g.budget || 'Sin presupuesto')} · 📅 ${escapeHtml(g.eventDate || 'Nochebuena')} · 👥 ${participants.length} participantes
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onclick="window.appActions.copyAdminLink()"
+                  class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pine/10 hover:bg-pine/15 dark:bg-gold/15 dark:hover:bg-gold/25 text-pine dark:text-gold-light border border-pine/15 dark:border-gold/30 transition"
+                >
+                  🔑 Copiar mi link Admin
+                </button>
+                <button
+                  type="button"
+                  onclick="window.appActions.goHome()"
+                  class="px-3.5 py-2 rounded-xl text-xs font-bold border border-pine/15 dark:border-gold/25 hover:bg-pine/5 dark:hover:bg-white/5 transition"
+                >
+                  🏠 Inicio
+                </button>
+              </div>
+            </div>
+
+            <!-- Recuadro de Código Admin -->
+            <div class="p-3.5 rounded-2xl bg-cream/90 dark:bg-[#081712] border border-pine/10 dark:border-gold/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="text-xs sm:text-sm text-pine/80 dark:text-cream/80">
+                🔐 <strong>Tu Código de Administrador:</strong>
+                <code class="ml-1 px-2 py-0.5 rounded-lg bg-pine/10 dark:bg-gold/20 font-mono font-bold text-pine dark:text-gold-light">${escapeHtml(adminFullCode)}</code>
+                <span class="block sm:inline text-[11px] text-pine/60 dark:text-cream/60 sm:ml-2">(Guárdalo para entrar desde cualquier dispositivo)</span>
+              </div>
+              <button
+                type="button"
+                onclick="window.appActions.copyTextAction('${escapeHtml(adminFullCode)}', '🔐 Código Admin copiado')"
+                class="px-3 py-1.5 rounded-xl text-xs font-bold bg-pine text-cream dark:bg-gold dark:text-pine-dark self-start sm:self-auto shrink-0"
+              >
+                📋 Copiar código
+              </button>
+            </div>
+
+            <!-- Botón de Sorteo + Modo Spoiler -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <button
+                type="button"
+                onclick="window.appActions.runDraw()"
+                class="flex-1 py-3.5 px-6 rounded-2xl font-bold text-sm sm:text-base bg-crimson hover:bg-crimson-dark text-cream shadow-lg shadow-crimson/20 transition"
+              >
+                ${g.drawn ? '🎲 Volver a Sortear' : '🎲 Realizar Sorteo Ahora'}
+              </button>
+
+              ${g.drawn ? `
+                <button
+                  type="button"
+                  onclick="window.appActions.toggleSpoiler()"
+                  class="py-3.5 px-5 rounded-2xl font-bold text-sm border border-pine/20 dark:border-gold/35 bg-cream dark:bg-[#081712] text-pine dark:text-gold-light hover:border-gold transition"
+                >
+                  ${state.spoilerOpen ? '🙈 Ocultar Spoiler' : '👀 Modo Spoiler (Ver parejas)'}
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Panel Modo Spoiler -->
+            ${g.drawn && state.spoilerOpen ? `
+              <div class="p-5 rounded-2xl bg-crimson/5 dark:bg-crimson/15 border border-crimson/25 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-display font-bold text-base text-crimson dark:text-gold-light">👀 Modo Spoiler Activo — Parejas del Sorteo</h3>
+                  <button type="button" onclick="window.appActions.toggleSpoiler()" class="text-xs font-bold underline">Ocultar</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${participants.map((p) => {
+                    const target = byId[g.assignments?.[p.id]];
+                    return `
+                      <div class="px-3.5 py-2.5 rounded-xl bg-white/90 dark:bg-[#0A1D16] border border-pine/10 dark:border-gold/20 text-xs sm:text-sm flex items-center justify-between gap-2">
+                        <span class="font-bold">${escapeHtml(p.name)}</span>
+                        <span class="text-crimson dark:text-gold-light font-bold">🎁 ➜</span>
+                        <span class="font-bold text-emerald-700 dark:text-emerald-300">${escapeHtml(target ? target.name : '—')}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </section>
+
+          <!-- Lista de familiares y envío por WhatsApp -->
+          <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display font-bold text-xl text-pine dark:text-gold-light">📨 Sobres Privados de la Familia</h2>
+                <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70">Envía a cada familiar su enlace o código privado por WhatsApp.</p>
+              </div>
+              <form onsubmit="window.appActions.addParticipantInAdmin(event)" class="flex gap-2">
+                <input
+                  id="admin-add-name"
+                  type="text"
+                  placeholder="Agregar familiar..."
+                  class="px-3.5 py-2 rounded-xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gold w-40 sm:w-48"
+                />
+                <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pine text-cream dark:bg-gold dark:text-pine-dark">+ Sumar</button>
+              </form>
+            </div>
+
+            <div class="space-y-3">
+              ${participants.map((p) => {
+                const fullCode = `${g.id}-${p.code}`;
+                const wishCount = (p.wishlist || []).length;
+                return `
+                  <div class="p-4 rounded-2xl bg-cream/80 dark:bg-[#081712] border border-pine/10 dark:border-gold/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-base text-pine dark:text-cream">🎅 ${escapeHtml(p.name)}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pine/10 dark:bg-white/10 text-pine/80 dark:text-cream/80">
+                          💡 ${wishCount} ${wishCount === 1 ? 'idea' : 'ideas'}
+                        </span>
+                        ${p.opened ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ Abrió su sobre</span>' : ''}
+                      </div>
+                      <p class="text-xs text-pine/65 dark:text-cream/65 font-mono">
+                        Código privado: <strong>${escapeHtml(fullCode)}</strong>
+                      </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                      ${g.drawn ? `
+                        <button
+                          type="button"
+                          onclick="window.appActions.sendWhatsApp('${escapeHtml(p.id)}')"
+                          class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-sm transition"
+                        >
+                          💬 Enviar por WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onclick="window.appActions.copyParticipantLink('${escapeHtml(p.code)}', '${escapeHtml(p.name)}')"
+                          class="px-3 py-2 rounded-xl text-xs font-semibold border border-pine/15 dark:border-gold/25 hover:bg-pine/5 dark:hover:bg-white/5 transition"
+                        >
+                          📋 Copiar link
+                        </button>
+                        <button
+                          type="button"
+                          onclick="window.appActions.openParticipantPreview('${escapeHtml(p.code)}')"
+                          class="px-3 py-2 rounded-xl text-xs font-semibold border border-pine/15 dark:border-gold/25 hover:bg-pine/5 dark:hover:bg-white/5 transition"
+                          title="Abrir vista de este familiar"
+                        >
+                          👁️ Abrir
+                        </button>
+                      ` : `
+                        <span class="text-xs text-pine/50 dark:text-cream/50 italic">Realiza el sorteo para enviar sobres</span>
+                      `}
+                      <button
+                        type="button"
+                        onclick="window.appActions.removeParticipantInAdmin('${escapeHtml(p.id)}')"
+                        class="px-2.5 py-2 rounded-xl text-xs font-bold text-crimson hover:bg-crimson/10 transition"
+                        title="Eliminar participante"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderParticipantView() {
+      const g = state.group;
+      const me = (g.participants || []).find((p) => p.code === state.participantCode);
+      if (!me) {
+        return `<div class="text-center py-12"><p>No encontramos tu sobre. <button onclick="window.appActions.goHome()" class="underline font-bold">Volver al inicio</button></p></div>`;
+      }
+
+      const targetId = g.assignments ? g.assignments[me.id] : null;
+      const target = (g.participants || []).find((p) => p.id === targetId);
+      const targetWishes = target?.wishlist || [];
+      const myWishes = me.wishlist || [];
+      const filteredCaliIdeas = state.caliCategory === 'todas'
+        ? CALI_ALL_IDEAS
+        : CALI_ALL_IDEAS.filter((item) => item.categoryId === state.caliCategory);
+      const caliSuggestion = filteredCaliIdeas[state.caliIdeaIdx % filteredCaliIdeas.length] || CALI_ALL_IDEAS[0];
+      const activeWishCat = CALI_GIFT_CATEGORIES.find((c) => c.id === state.caliWishCategory) || CALI_GIFT_CATEGORIES[0];
+
+      return `
+        <div class="max-w-2xl mx-auto space-y-6">
+          <!-- Saludo del familiar -->
+          <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm text-center space-y-4">
+            <div class="flex justify-center">
+              ${svgBlackCat({ sizeClass: 'w-20 h-20' })}
+            </div>
+            <div>
+              <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-gold/15 text-pine dark:text-gold-light border border-gold/30">
+                🎄 ${escapeHtml(g.name)}
+              </span>
+              <h1 class="font-display font-bold text-2xl sm:text-3xl text-pine dark:text-cream mt-2">
+                ¡Hola, ${escapeHtml(me.name)}!
+              </h1>
+              <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70 mt-1">
+                💰 Presupuesto: <strong>${escapeHtml(g.budget || 'Por definir')}</strong> · 📅 Entrega: <strong>${escapeHtml(g.eventDate || 'Nochebuena')}</strong>
+              </p>
+            </div>
+
+            ${!g.drawn || !target ? `
+              <div class="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-sm text-pine dark:text-gold-light">
+                ⏳ El administrador aún no realiza el sorteo. ¡Mientras tanto ya puedes dejar tus ideas de regalo abajo!
+              </div>
+            ` : `
+              <div class="pt-2">
+                ${!state.revealed ? `
+                  <button
+                    type="button"
+                    onclick="window.appActions.toggleReveal()"
+                    class="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-crimson hover:bg-crimson-dark text-cream shadow-lg shadow-crimson/25 transition transform hover:-translate-y-0.5"
+                  >
+                    🎁 Abrir mi Sobre Secreto
+                  </button>
+                  <p class="text-[11px] text-pine/55 dark:text-cream/55 mt-2">Asegúrate de que nadie esté mirando tu pantalla 😉</p>
+                ` : `
+                  <div class="envelope-reveal p-6 rounded-3xl bg-gradient-to-br from-crimson/10 via-gold/15 to-pine/10 dark:from-crimson/25 dark:via-gold/15 dark:to-pine/30 border-2 border-gold/50 space-y-3">
+                    <p class="text-xs font-bold uppercase tracking-widest text-pine/70 dark:text-gold-light">Tu Amigo Secreto es...</p>
+                    <p class="font-display font-black text-3xl sm:text-4xl text-crimson dark:text-gold-light">
+                      🎁 ${escapeHtml(target.name)} 🎁
+                    </p>
+                    <button
+                      type="button"
+                      onclick="window.appActions.toggleReveal()"
+                      class="inline-block px-4 py-1.5 rounded-full text-xs font-bold bg-white/80 dark:bg-pine-dark/80 border border-pine/15 dark:border-gold/30 hover:border-gold transition"
+                    >
+                      🙈 Ocultar nombre
+                    </button>
+                  </div>
+                `}
+              </div>
+            `}
+          </section>
+
+          <!-- Ideas de regalo de tu Amigo Secreto + Sugerencias de Calí -->
+          ${g.drawn && target && state.revealed ? `
+            <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm space-y-4">
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  onclick="window.appActions.nextCaliIdea()"
+                  class="pet-card shrink-0 focus:outline-none"
+                  title="Toca a Calí para ver otra idea"
+                >
+                  ${svgCalicoCat({ sizeClass: 'w-14 h-14 shrink-0' })}
+                </button>
+                <div>
+                  <h2 class="font-display font-bold text-lg sm:text-xl text-pine dark:text-gold-light">
+                    💡 Ideas de regalo de ${escapeHtml(target.name)}
+                  </h2>
+                  <p class="text-xs text-pine/65 dark:text-cream/65">
+                    Esta lista se actualiza en vivo apenas ${escapeHtml(target.name)} agregue sus deseos.
+                  </p>
+                </div>
+              </div>
+
+              ${targetWishes.length > 0 ? `
+                <ul class="space-y-2">
+                  ${targetWishes.map((w) => `
+                    <li class="px-4 py-3 rounded-2xl bg-cream/85 dark:bg-[#081712] border border-pine/10 dark:border-gold/20 text-sm flex items-center gap-2.5">
+                      <span>🎁</span>
+                      <span>${escapeHtml(w)}</span>
+                    </li>
+                  `).join('')}
+                </ul>
+              ` : `
+                <div class="p-4 rounded-2xl bg-cream/80 dark:bg-[#081712] border border-dashed border-pine/20 dark:border-gold/25 text-xs sm:text-sm text-pine/70 dark:text-cream/70">
+                  ${escapeHtml(target.name)} todavía no sube ideas de regalo. ¡Puedes inspirarte con las sugerencias de Calí!
+                </div>
+              `}
+
+              <!-- Recuadro de Sugerencia de Calí con categorías -->
+              <div class="p-4 rounded-2xl bg-gold/10 dark:bg-gold/15 border border-gold/35 space-y-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onclick="window.appActions.setCaliCategory('todas')"
+                    class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${state.caliCategory === 'todas' ? 'bg-pine text-cream dark:bg-gold dark:text-pine-dark shadow-sm' : 'bg-white/70 dark:bg-pine-dark/70 text-pine/75 dark:text-cream/80 hover:border-gold border border-pine/10 dark:border-gold/20'}"
+                  >
+                    ✨ Todas (${CALI_ALL_IDEAS.length})
+                  </button>
+                  ${CALI_GIFT_CATEGORIES.map((cat) => `
+                    <button
+                      type="button"
+                      onclick="window.appActions.setCaliCategory('${cat.id}')"
+                      class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${state.caliCategory === cat.id ? 'bg-pine text-cream dark:bg-gold dark:text-pine-dark shadow-sm' : 'bg-white/70 dark:bg-pine-dark/70 text-pine/75 dark:text-cream/80 hover:border-gold border border-pine/10 dark:border-gold/20'}"
+                    >
+                      ${cat.emoji} ${escapeHtml(cat.label)}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <div class="space-y-0.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light">
+                      🐾 Sugerencia de Calí · ${escapeHtml(caliSuggestion.categoryLabel)}
+                    </span>
+                    <p class="text-sm font-semibold text-pine dark:text-cream">${escapeHtml(caliSuggestion.text)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onclick="window.appActions.nextCaliIdea()"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pine text-cream dark:bg-gold dark:text-pine-dark shrink-0 hover:opacity-90 transition"
+                  >
+                    ✨ Otra idea de Calí
+                  </button>
+                </div>
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- Mi Lista de Deseos en Vivo -->
+          <section class="rounded-3xl bg-white/85 dark:bg-[#0D231B]/90 border border-pine/10 dark:border-gold/25 p-6 sm:p-7 shadow-sm space-y-5">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  onclick="window.appActions.toggleCaliWishPanel()"
+                  class="pet-card shrink-0 focus:outline-none"
+                  title="Toca a Calí para ver o esconder sugerencias de regalo"
+                  aria-label="Calí, curadora de ideas"
+                >
+                  ${svgCalicoCat({ sizeClass: 'w-14 h-14 shrink-0' })}
+                </button>
+                <div>
+                  <h2 class="font-display font-bold text-lg sm:text-xl text-pine dark:text-gold-light">📝 Mi Lista de Deseos en Vivo</h2>
+                  <p class="text-xs sm:text-sm text-pine/70 dark:text-cream/70">
+                    Escribe tus propias ideas para quien te sacó a ti (nadie más verá quién es tu Amigo Secreto).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Campo principal para escribir cualquier idea libremente -->
+            <form onsubmit="window.appActions.addWishlistItem(event)" class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="my-wish-input"
+                type="text"
+                placeholder="Escribe lo que te gustaría recibir (ej: libro, crema, polerón talla M...)"
+                autocomplete="off"
+                class="flex-1 px-4 py-3 rounded-2xl bg-cream dark:bg-[#071510] border border-pine/20 dark:border-gold/30 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
+              />
+              <button
+                type="submit"
+                class="px-5 py-3 rounded-2xl font-bold text-sm bg-pine hover:bg-pine-light dark:bg-gold dark:hover:bg-gold-light text-cream dark:text-pine-dark shadow-sm transition shrink-0"
+              >
+                + Agregar
+              </button>
+            </form>
+
+            <!-- Mis deseos guardados -->
+            ${myWishes.length > 0 ? `
+              <ul class="space-y-2">
+                ${myWishes.map((w, idx) => `
+                  <li class="px-4 py-3 rounded-2xl bg-cream/85 dark:bg-[#081712] border border-pine/10 dark:border-gold/20 text-sm flex items-center justify-between gap-3">
+                    <span class="flex items-center gap-2 min-w-0">
+                      <span class="shrink-0">✨</span>
+                      <span class="break-words">${escapeHtml(w)}</span>
+                    </span>
+                    <button type="button" onclick="window.appActions.removeWishlistItem(${idx})" class="text-xs font-bold text-crimson hover:bg-crimson/10 rounded-lg px-2 py-1 shrink-0 transition" title="Eliminar idea">✕</button>
+                  </li>
+                `).join('')}
+              </ul>
+            ` : `
+              <p class="text-xs text-pine/55 dark:text-cream/55 italic">Aún no agregas ideas a tu lista de deseos.</p>
+            `}
+
+            <!-- Bloque ordenado y desplegable de sugerencias de Calí para inspirarse -->
+            <div class="pt-2 border-t border-pine/10 dark:border-gold/15 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-pine/75 dark:text-cream/75">
+                  🐾 ¿Necesitas inspiración? Calí tiene ${CALI_ALL_IDEAS.length} sugerencias por categoría.
+                </span>
+                <button
+                  type="button"
+                  onclick="window.appActions.toggleCaliWishPanel()"
+                  class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-gold/15 hover:bg-gold/25 text-pine dark:text-gold-light border border-gold/35 transition"
+                >
+                  ${state.showCaliWishPanel ? '▲ Ocultar sugerencias de Calí' : '✨ Ver sugerencias de Calí'}
+                </button>
+              </div>
+
+              ${state.showCaliWishPanel ? `
+                <div class="p-4 rounded-2xl bg-cream/75 dark:bg-[#081712] border border-pine/10 dark:border-gold/20 space-y-3">
+                  <!-- Pestañas de categoría -->
+                  <div class="flex flex-wrap gap-1.5">
+                    ${CALI_GIFT_CATEGORIES.map((cat) => `
+                      <button
+                        type="button"
+                        onclick="window.appActions.setCaliWishCategory('${cat.id}')"
+                        class="px-3 py-1.5 rounded-full text-xs font-bold transition ${state.caliWishCategory === cat.id ? 'bg-crimson text-cream shadow-sm' : 'bg-white dark:bg-pine-dark/70 text-pine/80 dark:text-cream/80 border border-pine/15 dark:border-gold/20 hover:border-gold'}"
+                      >
+                        ${cat.emoji} ${escapeHtml(cat.label)}
+                      </button>
+                    `).join('')}
+                  </div>
+
+                  <!-- Sugerencias de la categoría seleccionada -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${activeWishCat.ideas.map((quick) => `
+                      <button
+                        type="button"
+                        onclick="window.appActions.useCaliQuickWish('${escapeHtml(quick)}')"
+                        class="px-3.5 py-2.5 rounded-xl text-xs font-medium bg-white/90 dark:bg-[#0D231B] hover:bg-gold/15 dark:hover:bg-gold/15 text-pine dark:text-cream border border-pine/10 dark:border-gold/25 hover:border-gold transition text-left flex items-start gap-2"
+                      >
+                        <span class="text-crimson dark:text-gold-light font-bold shrink-0">+</span>
+                        <span>${escapeHtml(quick)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. ACCIONES INTERACTIVAS GLOBALES
     // =========================================================================
     window.appActions = {
       goHome() {
-        if (unsubscribeGroup) {
-          unsubscribeGroup();
-          unsubscribeGroup = null;
-        }
+        detachGroupListener();
         state.view = 'home';
         state.group = null;
-        state.groupId = null;
         state.adminKey = null;
-        state.participantId = null;
-        state.showSpoilers = false;
-        syncUrl({});
+        state.participantCode = null;
+        state.revealed = false;
+        state.spoilerOpen = false;
+        updateUrlParams({});
         render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+
+      goCreate() {
+        state.view = 'create';
+        render();
+      },
+
+      async startDemo() {
+        const demoId = 'DEMO';
+        const demoAdmin = 'MICHI2026';
+        const p1 = { id: 'p1', name: 'Mamá', code: 'M4M4', wishlist: ['Taza térmica navideña o té gourmet'], opened: true };
+        const p2 = { id: 'p2', name: 'Papá', code: 'P4P4', wishlist: ['Café de especialidad en grano'], opened: false };
+        const p3 = { id: 'p3', name: 'Hermana', code: 'H3RM', wishlist: ['Vela aromática de vainilla', 'Calcetines de gatitos'], opened: false };
+        const p4 = { id: 'p4', name: 'Hermano', code: 'BR01', wishlist: ['Juego de mesa rápido'], opened: false };
+
+        const demoGroup = {
+          id: demoId,
+          adminKey: demoAdmin,
+          name: 'Navidad Familia Michi (Demo)',
+          budget: '$15.000 CLP',
+          eventDate: '2026-12-24',
+          cats: { black: 'Negrito', tuxedo: 'Tuxy', calico: 'Calí' },
+          participants: [p1, p2, p3, p4],
+          drawn: true,
+          assignments: { p1: 'p2', p2: 'p3', p3: 'p4', p4: 'p1' },
+          updatedAt: Date.now()
+        };
+
+        state.group = demoGroup;
+        state.adminKey = demoAdmin;
+        state.participantCode = null;
+        state.spoilerOpen = false;
+        state.view = 'admin';
+        await saveGroup(demoGroup);
+        updateUrlParams({ g: demoId, admin: demoAdmin });
+        render();
+        showToast('🎁 ¡Demo Familiar lista para explorar!');
+      },
+
+      async enterWithCode(event) {
+        event.preventDefault();
+        const input = document.getElementById('home-code-input');
+        const raw = (input?.value || '').trim().toUpperCase();
+        if (!raw || !raw.includes('-')) {
+          showToast('Escribe el código completo con guion (ej: M7K4-A9B2)');
+          return;
+        }
+        const [groupId, secretPart] = raw.split('-').map((s) => s.trim());
+        const found = await fetchGroupOnce(groupId);
+        if (!found) {
+          showToast('No encontramos un grupo con ese código.');
+          return;
+        }
+
+        if (found.adminKey === secretPart) {
+          state.group = found;
+          state.adminKey = secretPart;
+          state.participantCode = null;
+          state.spoilerOpen = false;
+          state.view = 'admin';
+          saveAdminGroupToLocal(found);
+          subscribeToGroup(found.id);
+          updateUrlParams({ g: found.id, admin: secretPart });
+          render();
+          showToast('🎩 ¡Bienvenido de vuelta al Panel Admin!');
+          return;
+        }
+
+        const participant = (found.participants || []).find((p) => p.code === secretPart);
+        if (participant) {
+          state.group = found;
+          state.adminKey = null;
+          state.participantCode = secretPart;
+          state.revealed = false;
+          state.view = 'participant';
+          subscribeToGroup(found.id);
+          updateUrlParams({ g: found.id, p: secretPart });
+          render();
+          return;
+        }
+
+        showToast('Código incorrecto. Revisa las letras y números.');
+      },
+
+      async openSavedAdminGroup(groupId, adminKey) {
+        const found = await fetchGroupOnce(groupId);
+        if (!found || found.adminKey !== adminKey) {
+          showToast('No se encontró ese grupo en la nube o fue eliminado.');
+          return;
+        }
+        state.group = found;
+        state.adminKey = adminKey;
+        state.participantCode = null;
+        state.spoilerOpen = false;
+        state.view = 'admin';
+        subscribeToGroup(found.id);
+        updateUrlParams({ g: found.id, admin: adminKey });
+        render();
+      },
+
+      removeSavedAdminGroup(groupId) {
+        removeSavedAdminGroupLocal(groupId);
+        render();
+        showToast('Grupo quitado de tu lista rápida.');
+      },
+
+      addDraftParticipant() {
+        const input = document.getElementById('draft-participant-input');
+        const name = (input?.value || '').trim();
+        if (!name) return;
+        state.draft.participants.push(name);
+        render();
+        const nextInput = document.getElementById('draft-participant-input');
+        if (nextInput) nextInput.focus();
+      },
+
+      removeDraftParticipant(idx) {
+        state.draft.participants.splice(idx, 1);
+        render();
+      },
+
+      async createGroup(event) {
+        event.preventDefault();
+        const name = (document.getElementById('create-name')?.value || '').trim();
+        const budget = (document.getElementById('create-budget')?.value || '').trim();
+        const eventDate = (document.getElementById('create-date')?.value || '').trim();
+
+        if (state.draft.participants.length < 3) {
+          showToast('Agrega al menos 3 participantes para hacer el sorteo.');
+          return;
+        }
+
+        const groupId = randomCode(4);
+        const adminKey = randomCode(8);
+        const participants = state.draft.participants.map((pName, i) => ({
+          id: `p_${Date.now()}_${i}`,
+          name: pName,
+          code: randomCode(4),
+          wishlist: [],
+          opened: false
+        }));
+
+        const newGroup = {
+          id: groupId,
+          adminKey,
+          name: name || 'Navidad Familia Michi',
+          budget: budget || '$15.000 CLP',
+          eventDate: eventDate || '2026-12-24',
+          cats: { ...state.draft.cats },
+          participants,
+          drawn: false,
+          assignments: {},
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+
+        state.group = newGroup;
+        state.adminKey = adminKey;
+        state.participantCode = null;
+        state.spoilerOpen = false;
+        state.view = 'admin';
+
+        await saveGroup(newGroup);
+        subscribeToGroup(newGroup.id);
+        updateUrlParams({ g: groupId, admin: adminKey });
+        render();
+        showToast('🎄 ¡Grupo creado! Ya puedes realizar el sorteo.');
+      },
+
+      runDraw() {
+        const g = state.group;
+        if (!g || (g.participants || []).length < 3) {
+          showToast('Se necesitan al menos 3 participantes para sortear.');
+          return;
+        }
+
+        const execute = () => {
+          const assignments = generateDerangement(g.participants);
+          if (!assignments) {
+            showToast('No se pudo generar el sorteo. Intenta nuevamente.');
+            return;
+          }
+          playDrawAnimation(g.participants, async () => {
+            g.assignments = assignments;
+            g.drawn = true;
+            g.participants.forEach((p) => { p.opened = false; });
+            state.spoilerOpen = false;
+            await saveGroup(g);
+            render();
+            showToast('🎉 ¡Sorteo listo! Ya puedes enviar los sobres por WhatsApp.');
+          });
+        };
+
+        if (g.drawn) {
+          showConfirmModal({
+            icon: '🎲',
+            title: '¿Volver a sortear?',
+            message: 'Esto generará nuevas parejas secretas para todos los familiares. Los sobres anteriores dejarán de corresponder.',
+            confirmText: 'Sí, volver a sortear',
+            onConfirm: execute
+          });
+        } else {
+          execute();
+        }
+      },
+
+      toggleSpoiler() {
+        if (state.spoilerOpen) {
+          state.spoilerOpen = false;
+          render();
+          return;
+        }
+        showConfirmModal({
+          icon: '👀',
+          title: '¿Activar Modo Spoiler?',
+          message: 'Verás quién le tocó a cada persona (incluyendo quién te tocó a ti si participas). ¿Seguro que quieres abrirlo?',
+          confirmText: 'Sí, ver parejas',
+          onConfirm: () => {
+            state.spoilerOpen = true;
+            render();
+          }
+        });
+      },
+
+      sendWhatsApp(participantId) {
+        const g = state.group;
+        const p = (g?.participants || []).find((x) => x.id === participantId);
+        if (!g || !p) return;
+        const msg = buildWhatsAppMessage(g, p);
+        const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      },
+
+      copyParticipantLink(code, name) {
+        if (!state.group) return;
+        copyText(getParticipantLink(state.group.id, code), `📋 Link secreto de ${name} copiado`);
+      },
+
+      copyAdminLink() {
+        if (!state.group || !state.adminKey) return;
+        copyText(getAdminLink(state.group.id, state.adminKey), '🔑 Link de Administrador copiado');
+      },
+
+      copyTextAction(text, msg) {
+        copyText(text, msg);
+      },
+
+      openParticipantPreview(code) {
+        state.participantCode = code;
+        state.revealed = false;
+        state.view = 'participant';
+        render();
+      },
+
+      async addParticipantInAdmin(event) {
+        event.preventDefault();
+        const input = document.getElementById('admin-add-name');
+        const name = (input?.value || '').trim();
+        if (!name || !state.group) return;
+        state.group.participants.push({
+          id: `p_${Date.now()}`,
+          name,
+          code: randomCode(4),
+          wishlist: [],
+          opened: false
+        });
+        state.group.drawn = false;
+        state.group.assignments = {};
+        state.spoilerOpen = false;
+        await saveGroup(state.group);
+        render();
+        showToast(`🎅 ${name} agregado. Recuerda realizar el sorteo.`);
+      },
+
+      removeParticipantInAdmin(participantId) {
+        if (!state.group) return;
+        showConfirmModal({
+          icon: '🗑️',
+          title: 'Eliminar familiar',
+          message: 'Si eliminas a este participante deberás volver a sortear el grupo. ¿Continuar?',
+          confirmText: 'Eliminar',
+          onConfirm: async () => {
+            state.group.participants = state.group.participants.filter((p) => p.id !== participantId);
+            state.group.drawn = false;
+            state.group.assignments = {};
+            state.spoilerOpen = false;
+            await saveGroup(state.group);
+            render();
+            showToast('Participante eliminado.');
+          }
+        });
+      },
+
+      async toggleReveal() {
+        state.revealed = !state.revealed;
+        if (state.revealed && state.group && state.participantCode) {
+          const me = state.group.participants.find((p) => p.code === state.participantCode);
+          if (me && !me.opened) {
+            me.opened = true;
+            await saveGroup(state.group);
+          }
+        }
+        render();
+      },
+
+      nextCaliIdea() {
+        const filtered = state.caliCategory === 'todas'
+          ? CALI_ALL_IDEAS
+          : CALI_ALL_IDEAS.filter((item) => item.categoryId === state.caliCategory);
+        state.caliIdeaIdx = (state.caliIdeaIdx + 1) % filtered.length;
+        render();
+      },
+
+      setCaliCategory(categoryId) {
+        state.caliCategory = categoryId;
+        state.caliIdeaIdx = 0;
+        render();
+      },
+
+      setCaliWishCategory(categoryId) {
+        state.caliWishCategory = categoryId;
+        render();
+      },
+
+      toggleCaliWishPanel() {
+        state.showCaliWishPanel = !state.showCaliWishPanel;
+        render();
+      },
+
+      async addWishlistItem(event) {
+        event.preventDefault();
+        const input = document.getElementById('my-wish-input');
+        const text = (input?.value || '').trim();
+        if (!text || !state.group || !state.participantCode) return;
+        const me = state.group.participants.find((p) => p.code === state.participantCode);
+        if (!me) return;
+        me.wishlist = me.wishlist || [];
+        me.wishlist.push(text);
+        await saveGroup(state.group);
+        render();
+        showToast('✨ ¡Idea guardada en vivo!');
+      },
+
+      async useCaliQuickWish(text) {
+        if (!state.group || !state.participantCode) return;
+        const me = state.group.participants.find((p) => p.code === state.participantCode);
+        if (!me) return;
+        me.wishlist = me.wishlist || [];
+        if (me.wishlist.includes(text)) {
+          showToast('Esa idea ya está en tu lista 😉');
+          return;
+        }
+        me.wishlist.push(text);
+        await saveGroup(state.group);
+        render();
+        showToast('🐾 ¡Sugerencia de Calí agregada!');
+      },
+
+      async removeWishlistItem(idx) {
+        if (!state.group || !state.participantCode) return;
+        const me = state.group.participants.find((p) => p.code === state.participantCode);
+        if (!me || !me.wishlist) return;
+        me.wishlist.splice(idx, 1);
+        await saveGroup(state.group);
+        render();
+      },
+
+      toggleSnow() {
+        state.snowEnabled = !state.snowEnabled;
+        showToast(state.snowEnabled ? '❄️ Nieve activada' : '❄️ Nieve pausada');
       },
 
       toggleTheme() {
         state.darkMode = !state.darkMode;
         document.documentElement.classList.toggle('dark', state.darkMode);
-        try {
-          localStorage.setItem('michi_theme', state.darkMode ? 'dark' : 'light');
-        } catch (_) {}
         const icon = document.getElementById('theme-icon');
         const label = document.getElementById('theme-label');
         if (icon) icon.textContent = state.darkMode ? '☀️' : '🌙';
         if (label) label.textContent = state.darkMode ? 'Día' : 'Nochebuena';
-      },
-
-      toggleSnow() {
-        state.snowEnabled = !state.snowEnabled;
-        const canvas = document.getElementById('snow-canvas');
-        if (canvas) canvas.style.display = state.snowEnabled ? 'block' : 'none';
-        showToast(state.snowEnabled ? '❄️ Nieve activada' : '❄️ Nieve pausada');
+        try {
+          localStorage.setItem('michi_theme', state.darkMode ? 'dark' : 'light');
+        } catch (_) {}
       },
 
       toggleTreeLights() {
         state.treeLightsOn = !state.treeLightsOn;
         const treeWrapper = document.getElementById('footer-tree-wrapper');
         const garlandWrapper = document.getElementById('header-garland-wrapper');
-        if (treeWrapper) {
-          treeWrapper.classList.toggle('tree-lights-off', !state.treeLightsOn);
-        }
-        if (garlandWrapper) {
-          garlandWrapper.classList.toggle('tree-lights-off', !state.treeLightsOn);
-        }
+        if (treeWrapper) treeWrapper.classList.toggle('tree-lights-off', !state.treeLightsOn);
+        if (garlandWrapper) garlandWrapper.classList.toggle('tree-lights-off', !state.treeLightsOn);
         showToast(state.treeLightsOn ? '🎄 ¡Luces navideñas encendidas!' : '🌙 Luces navideñas apagadas');
       },
 
@@ -1983,431 +2437,14 @@
           el.classList.add('pet-bounce');
           setTimeout(() => el.classList.remove('pet-bounce'), 650);
         }
-        const list = PET_MESSAGES[petType] || PET_MESSAGES.black;
-        const msg = list[Math.floor(Math.random() * list.length)];
+        const pool = PET_MESSAGES[petType] || PET_MESSAGES.black;
+        const msg = pool[Math.floor(Math.random() * pool.length)];
         showToast(msg);
-      },
-
-      addDraftParticipant() {
-        const input = document.getElementById('input-new-participant');
-        if (!input) return;
-        const val = input.value.trim();
-        if (!val) return;
-        if (state.draftParticipants.some((n) => n.toLowerCase() === val.toLowerCase())) {
-          showToast('Ese nombre ya está en la lista.', 'error');
-          return;
-        }
-        state.draftParticipants.push(val);
-        input.value = '';
-        render();
-        const nextInput = document.getElementById('input-new-participant');
-        if (nextInput) nextInput.focus();
-      },
-
-      removeDraftParticipant(index) {
-        state.draftParticipants.splice(index, 1);
-        render();
-      },
-
-      async createGroup(event) {
-        event.preventDefault();
-        if (state.draftParticipants.length < 3) {
-          showToast('Agrega al menos 3 participantes para hacer el sorteo.', 'error');
-          return;
-        }
-
-        const name = (document.getElementById('input-group-name')?.value || 'Navidad Familia Michi').trim();
-        const budget = (document.getElementById('input-group-budget')?.value || '$15.000 CLP').trim();
-        const eventDate = (document.getElementById('input-group-date')?.value || '').trim();
-
-        const groupId = randomCode(4);
-        const adminKey = randomCode(8);
-        const usedIds = new Set();
-
-        const participants = state.draftParticipants.map((pName) => {
-          let pid = randomCode(4);
-          while (usedIds.has(pid)) pid = randomCode(4);
-          usedIds.add(pid);
-          return {
-            id: pid,
-            name: pName,
-            revealed: false,
-            wishlist: [],
-          };
-        });
-
-        const groupData = {
-          id: groupId,
-          adminKey,
-          name,
-          budget,
-          eventDate,
-          drawn: false,
-          assignments: {},
-          exclusions: [],
-          participants,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-
-        await saveGroup(groupData);
-        rememberAdminGroup(groupData);
-        showToast('🎉 ¡Grupo familiar creado! Ya puedes realizar el sorteo.', 'success');
-        openAdminSession(groupId, adminKey);
-      },
-
-      async createDemoGroup() {
-        const groupId = `D${randomCode(3)}`;
-        const adminKey = randomCode(8);
-        const participants = [
-          { id: 'M4M4', name: 'Mamá', revealed: true, wishlist: [{ id: 'w1', text: 'Taza térmica navideña o té gourmet' }] },
-          { id: 'P4P4', name: 'Papá', revealed: false, wishlist: [{ id: 'w2', text: 'Calcetines divertidos de gatitos' }] },
-          { id: 'V4L3', name: 'Vale', revealed: true, wishlist: [{ id: 'w3', text: 'Libreta bonita y lápices de colores' }] },
-          { id: 'N1C0', name: 'Nico', revealed: false, wishlist: [] },
-        ];
-        const assignments = generateAssignments(participants, []);
-        const groupData = {
-          id: groupId,
-          adminKey,
-          name: 'Navidad Familia Michi (Demo)',
-          budget: '$15.000 CLP',
-          eventDate: '2026-12-24',
-          drawn: true,
-          assignments: assignments || {},
-          exclusions: [],
-          participants,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-
-        await saveGroup(groupData);
-        rememberAdminGroup(groupData);
-        showToast('🎁 ¡Demo Familiar lista! Prueba copiar un código secreto o ver el Modo Spoiler.', 'success');
-        openAdminSession(groupId, adminKey);
-      },
-
-      async joinByCode(event) {
-        event.preventDefault();
-        const input = document.getElementById('join-code-input');
-        const raw = (input?.value || '').trim().toUpperCase().replace(/\s+/g, '');
-
-        if (!raw.includes('-')) {
-          showToast('Escribe tu código completo con guion (ej: M7K4-9X2P).', 'error');
-          return;
-        }
-
-        const [groupId, secondPart] = raw.split('-');
-        if (!groupId || !secondPart) {
-          showToast('Formato de código inválido.', 'error');
-          return;
-        }
-
-        state.loading = true;
-        render();
-        const group = await fetchGroupOnce(groupId);
-        state.loading = false;
-
-        if (!group) {
-          showToast('No encontramos ningún grupo con ese código.', 'error');
-          render();
-          return;
-        }
-
-        // Verificar si es Código de Administrador
-        if (group.adminKey && secondPart === group.adminKey.toUpperCase()) {
-          showToast('🎩 ¡Bienvenido de vuelta, Administrador!', 'success');
-          openAdminSession(group.id, group.adminKey);
-          return;
-        }
-
-        // Verificar si es Código Secreto Individual de Participante
-        const found = (group.participants || []).find((p) => p.id.toUpperCase() === secondPart);
-        if (found) {
-          showToast(`🎄 ¡Hola ${found.name}! Abriendo tu perfil privado...`, 'success');
-          openParticipantSession(group.id, found.id);
-          return;
-        }
-
-        showToast('Ese código personal no coincide con ningún participante.', 'error');
-        render();
-      },
-
-      openSavedAdmin(groupId, adminKey) {
-        openAdminSession(groupId, adminKey);
-      },
-
-      removeSavedAdmin(groupId) {
-        forgetAdminGroup(groupId);
-        render();
-        showToast('Grupo quitado de tu lista rápida.');
-      },
-
-      copyAdminCode(code) {
-        copyText(code, '🔐 ¡Código de Administrador copiado!');
-      },
-
-      copyAdminLink() {
-        if (!state.group) return;
-        const link = buildAdminLink(state.group.id, state.group.adminKey);
-        copyText(link, '🔑 ¡Link de Administrador copiado!');
-      },
-
-      copySecretCode(code, name) {
-        copyText(code, `🎟️ Código secreto de ${name} copiado: ${code}`);
-      },
-
-      copyParticipantLink(participantId) {
-        if (!state.group) return;
-        const link = buildParticipantLink(state.group.id, participantId);
-        copyText(link, '🔗 ¡Enlace privado copiado!');
-      },
-
-      openParticipantAsPreview(participantId) {
-        if (!state.group) return;
-        const p = (state.group.participants || []).find((x) => x.id === participantId);
-        showConfirmModal({
-          icon: '🙈',
-          title: `¿Entrar al perfil de ${p ? p.name : ''}?`,
-          message: 'Si abres este perfil podrás ver su sobre y su lista de deseos. Úsalo solo si estás probando o ayudando a este familiar.',
-          confirmText: 'Sí, entrar',
-          onConfirm: () => openParticipantSession(state.group.id, participantId),
-        });
-      },
-
-      sendWhatsApp(participantId) {
-        if (!state.group) return;
-        const p = (state.group.participants || []).find((x) => x.id === participantId);
-        if (!p) return;
-
-        const secretCode = `${state.group.id}-${p.id}`;
-        const link = buildParticipantLink(state.group.id, p.id);
-        const lines = [
-          `🎄 *¡Hola ${p.name}!*`,
-          `Ya se realizó el sorteo de *${state.group.name}* 🐾`,
-          '',
-          `💰 *Presupuesto:* ${state.group.budget || 'Libre'}`,
-          ...(state.group.eventDate ? [`📅 *Entrega:* ${state.group.eventDate}`] : []),
-          '',
-          `🎁 *Abre tu sobre secreto aquí:*`,
-          link,
-          '',
-          `🔑 *Tu código privado: ${secretCode}*`,
-          `_(No lo compartas con nadie. Dentro podrás ver quién te tocó y subir tus ideas de regalo en vivo)_`
-        ];
-        const msg = lines.join('\n');
-        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-        window.open(waUrl, '_blank', 'noopener,noreferrer');
-      },
-
-      async addParticipantToGroup(event) {
-        event.preventDefault();
-        if (!state.group || state.group.drawn) return;
-        const input = document.getElementById('admin-add-participant');
-        const name = (input?.value || '').trim();
-        if (!name) return;
-
-        const existingIds = new Set((state.group.participants || []).map((p) => p.id));
-        let pid = randomCode(4);
-        while (existingIds.has(pid)) pid = randomCode(4);
-
-        const updated = JSON.parse(JSON.stringify(state.group));
-        updated.participants.push({ id: pid, name, revealed: false, wishlist: [] });
-        await saveGroup(updated);
-        state.group = updated;
-        render();
-        showToast(`🐾 ${name} agregado al grupo.`, 'success');
-      },
-
-      async removeParticipantFromGroup(participantId) {
-        if (!state.group || state.group.drawn) return;
-        const updated = JSON.parse(JSON.stringify(state.group));
-        updated.participants = updated.participants.filter((p) => p.id !== participantId);
-        await saveGroup(updated);
-        state.group = updated;
-        render();
-        showToast('Participante eliminado.');
-      },
-
-      runDraw() {
-        if (!state.group) return;
-
-        const playDrawAnimation = (participants) => new Promise((resolve) => {
-          const overlay = document.getElementById('draw-overlay');
-          const stageText = document.getElementById('draw-stage-text');
-          const giftIcon = document.getElementById('draw-gift-icon');
-          const shuffleBox = document.getElementById('draw-shuffle-names');
-          const nameA = document.getElementById('draw-name-a');
-          const nameB = document.getElementById('draw-name-b');
-          const progressBar = document.getElementById('draw-progress-bar');
-          const confettiLayer = document.getElementById('draw-confetti-layer');
-
-          if (!overlay) {
-            resolve();
-            return;
-          }
-
-          const names = (participants || []).map((p) => p.name);
-          confettiLayer.innerHTML = '';
-          giftIcon.textContent = '🎁';
-          giftIcon.classList.add('gift-shake');
-          shuffleBox.classList.remove('hidden');
-          stageText.textContent = '🐾 Negrito está mezclando los sobres secretos...';
-          progressBar.style.width = '18%';
-
-          overlay.classList.remove('hidden');
-          overlay.classList.add('flex');
-
-          // Mezcla visual decorativa de nombres (nunca muestra parejas reales)
-          const shuffleTimer = setInterval(() => {
-            if (names.length < 2) return;
-            const i = Math.floor(Math.random() * names.length);
-            let j = Math.floor(Math.random() * names.length);
-            if (j === i) j = (i + 1) % names.length;
-            nameA.textContent = names[i];
-            nameB.textContent = names[j];
-          }, 110);
-
-          setTimeout(() => {
-            stageText.textContent = '🎩 Tuxy está sellando cada código privado...';
-            progressBar.style.width = '55%';
-          }, 800);
-
-          setTimeout(() => {
-            stageText.textContent = '✨ Calí revisa que nadie se toque a sí mismo...';
-            progressBar.style.width = '85%';
-          }, 1600);
-
-          setTimeout(() => {
-            clearInterval(shuffleTimer);
-            giftIcon.classList.remove('gift-shake');
-            giftIcon.textContent = '🎉';
-            shuffleBox.classList.add('hidden');
-            stageText.textContent = '🎄 ¡Sorteo completado! Sobres listos';
-            progressBar.style.width = '100%';
-
-            // Lluvia de confeti navideño
-            const colors = ['#C0392B', '#F2C96B', '#1E4D3E', '#FBF7F0', '#E04F3E', '#7DD3FC'];
-            for (let k = 0; k < 34; k++) {
-              const piece = document.createElement('span');
-              piece.className = 'confetti-piece';
-              piece.style.left = `${Math.random() * 100}%`;
-              piece.style.width = `${6 + Math.random() * 6}px`;
-              piece.style.height = `${8 + Math.random() * 8}px`;
-              piece.style.backgroundColor = colors[k % colors.length];
-              piece.style.animationDelay = `${Math.random() * 0.25}s`;
-              confettiLayer.appendChild(piece);
-            }
-          }, 2350);
-
-          setTimeout(() => {
-            overlay.classList.add('hidden');
-            overlay.classList.remove('flex');
-            confettiLayer.innerHTML = '';
-            resolve();
-          }, 3350);
-        });
-
-        const executeDraw = async () => {
-          const updated = JSON.parse(JSON.stringify(state.group));
-          const assignments = generateAssignments(updated.participants, updated.exclusions || []);
-          if (!assignments) {
-            showToast('No se pudo generar un sorteo válido. Revisa que haya al menos 3 personas.', 'error');
-            return;
-          }
-
-          await playDrawAnimation(updated.participants);
-
-          updated.assignments = assignments;
-          updated.drawn = true;
-          updated.participants.forEach((p) => {
-            p.revealed = false;
-          });
-          await saveGroup(updated);
-          rememberAdminGroup(updated);
-          state.group = updated;
-          state.showSpoilers = false;
-          render();
-          showToast('🎲 ¡Sorteo realizado con éxito! Ya puedes enviar los códigos por WhatsApp.', 'success');
-        };
-
-        if (state.group.drawn) {
-          showConfirmModal({
-            icon: '🎲',
-            title: '¿Volver a sortear?',
-            message: 'Esto cambiará todas las parejas actuales y cerrará nuevamente los sobres de todos los familiares.',
-            confirmText: 'Sí, re-sortear',
-            onConfirm: executeDraw,
-          });
-        } else {
-          executeDraw();
-        }
-      },
-
-      toggleSpoilers() {
-        if (state.showSpoilers) {
-          state.showSpoilers = false;
-          render();
-          return;
-        }
-        showConfirmModal({
-          icon: '👀',
-          title: '¿Activar Modo Spoiler?',
-          message: 'Verás quién le tocó a cada persona (incluyendo quién te regala a ti). ¿Seguro que quieres verlo?',
-          confirmText: 'Sí, ver parejas',
-          onConfirm: () => {
-            state.showSpoilers = true;
-            render();
-          },
-        });
-      },
-
-      async revealSecret(participantId) {
-        if (!state.group) return;
-        const updated = JSON.parse(JSON.stringify(state.group));
-        const me = updated.participants.find((p) => p.id === participantId);
-        if (!me) return;
-        me.revealed = true;
-        await saveGroup(updated);
-        state.group = updated;
-        render();
-        showToast('🎉 ¡Sorpresa revelada! Guarda bien el secreto.', 'success');
-      },
-
-      async addWish(event, participantId) {
-        event.preventDefault();
-        if (!state.group) return;
-        const input = document.getElementById('wish-input');
-        const text = (input?.value || '').trim();
-        if (!text) return;
-
-        const updated = JSON.parse(JSON.stringify(state.group));
-        const me = updated.participants.find((p) => p.id === participantId);
-        if (!me) return;
-        if (!Array.isArray(me.wishlist)) me.wishlist = [];
-        me.wishlist.push({ id: randomCode(6), text, createdAt: Date.now() });
-
-        await saveGroup(updated);
-        state.group = updated;
-        render();
-        showToast('💡 ¡Idea guardada en vivo!', 'success');
-      },
-
-      async removeWish(participantId, wishId) {
-        if (!state.group) return;
-        const updated = JSON.parse(JSON.stringify(state.group));
-        const me = updated.participants.find((p) => p.id === participantId);
-        if (!me || !Array.isArray(me.wishlist)) return;
-        me.wishlist = me.wishlist.filter((w) => w.id !== wishId);
-
-        await saveGroup(updated);
-        state.group = updated;
-        render();
-        showToast('Idea eliminada.');
-      },
+      }
     };
 
     // =========================================================================
-    // ANIMACIÓN DE NIEVE EN CANVAS RESPONSIVO
+    // ANIMACIÓN DE NIEVE EN CANVAS RESPONSIVO (MEZCLA DE COPITOS Y CIRCULITOS)
     // =========================================================================
     function initSnowAnimation() {
       const canvas = document.getElementById('snow-canvas');
@@ -2417,38 +2454,86 @@
       let height = 0;
       let flakes = [];
 
+      function drawSnowflake(x, y, radius, angle) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const theta = (i * Math.PI) / 3;
+          const cos = Math.cos(theta);
+          const sin = Math.sin(theta);
+          // Brazo principal del copo
+          ctx.moveTo(0, 0);
+          ctx.lineTo(cos * radius, sin * radius);
+          // Pequeñas ramitas cristalinas en cada brazo
+          const bx = cos * radius * 0.62;
+          const by = sin * radius * 0.62;
+          const branchLen = radius * 0.34;
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(theta + 0.55) * branchLen, by + Math.sin(theta + 0.55) * branchLen);
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(theta - 0.55) * branchLen, by + Math.sin(theta - 0.55) * branchLen);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function resize() {
         width = canvas.width = window.innerWidth;
         height = canvas.height = window.innerHeight;
-        const count = Math.min(55, Math.floor(width / 22));
-        flakes = Array.from({ length: count }, () => ({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          r: Math.random() * 2.6 + 1,
-          speedY: Math.random() * 0.8 + 0.35,
-          speedX: (Math.random() - 0.5) * 0.4,
-          opacity: Math.random() * 0.55 + 0.25,
-        }));
+        const count = Math.min(68, Math.floor(width / 18));
+        flakes = Array.from({ length: count }, (_, idx) => {
+          const isCrystal = idx % 5 < 2; // ~40% copitos de nieve, ~60% circulitos suaves
+          return {
+            isCrystal,
+            x: Math.random() * width,
+            y: Math.random() * height,
+            r: isCrystal ? Math.random() * 4.2 + 4.8 : Math.random() * 2.4 + 1.1,
+            speedY: isCrystal ? Math.random() * 0.65 + 0.35 : Math.random() * 0.85 + 0.4,
+            speedX: (Math.random() - 0.5) * 0.35,
+            swayOffset: Math.random() * Math.PI * 2,
+            swaySpeed: Math.random() * 0.015 + 0.008,
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 0.014,
+            opacity: isCrystal ? Math.random() * 0.45 + 0.38 : Math.random() * 0.5 + 0.25,
+          };
+        });
       }
 
       function animate() {
         ctx.clearRect(0, 0, width, height);
         if (state.snowEnabled) {
           const isDark = document.documentElement.classList.contains('dark');
-          ctx.fillStyle = isDark ? 'rgba(251, 247, 240, 0.75)' : 'rgba(212, 163, 74, 0.45)';
+          const dotColor = isDark ? 'rgba(251, 247, 240, 0.8)' : 'rgba(212, 163, 74, 0.48)';
+          const crystalColor = isDark ? 'rgba(255, 252, 245, 0.88)' : 'rgba(180, 145, 78, 0.58)';
+
+          ctx.lineWidth = 1.25;
+          ctx.lineCap = 'round';
+
           flakes.forEach((f) => {
-            ctx.beginPath();
             ctx.globalAlpha = f.opacity;
-            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-            ctx.fill();
+            if (f.isCrystal) {
+              ctx.strokeStyle = crystalColor;
+              drawSnowflake(f.x, f.y, f.r, f.angle);
+              f.angle += f.spin;
+            } else {
+              ctx.fillStyle = dotColor;
+              ctx.beginPath();
+              ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            f.swayOffset += f.swaySpeed;
             f.y += f.speedY;
-            f.x += f.speedX;
-            if (f.y > height + 5) {
-              f.y = -5;
+            f.x += f.speedX + Math.sin(f.swayOffset) * 0.22;
+
+            if (f.y > height + 12) {
+              f.y = -12;
               f.x = Math.random() * width;
             }
-            if (f.x > width + 5) f.x = -5;
-            if (f.x < -5) f.x = width + 5;
+            if (f.x > width + 12) f.x = -12;
+            if (f.x < -12) f.x = width + 12;
           });
           ctx.globalAlpha = 1;
         }
