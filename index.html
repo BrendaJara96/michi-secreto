@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Michi Secreto — Amigo Secreto Familiar en Vivo</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -43,6 +44,14 @@
   </script>
 
   <style>
+    /* Evita que Samsung Internet u otros navegadores inviertan los colores de los SVGs y textos */
+    :root {
+      color-scheme: only light;
+    }
+    :root.dark {
+      color-scheme: dark;
+    }
+
     body {
       font-family: 'Inter', system-ui, sans-serif;
       background-image: radial-gradient(rgba(212, 163, 74, 0.16) 1.2px, transparent 1.2px);
@@ -571,9 +580,9 @@
     import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // =========================================================================
-    // 1. CONTROL DE VERSIÓN ANTI-CACHÉ (cámbialo a 'v14', 'v15'... al actualizar en GitHub)
+    // 1. CONTROL DE VERSIÓN ANTI-CACHÉ (cámbialo a 'v15', 'v16'... al actualizar en GitHub)
     // =========================================================================
-    const APP_VERSION = 'v14';
+    const APP_VERSION = 'v15';
 
     // =========================================================================
     // 2. CONFIGURACIÓN DE FIREBASE (pega aquí tus llaves reales en GitHub)
@@ -709,6 +718,7 @@
       cloudSyncStatus: 'local-only', // 'local-only' | 'syncing' | 'synced' | 'error'
       cloudSyncError: null,
       cloudSyncedVersion: null,
+      firebaseInitError: null,
       createValidation: {
         conflictIndices: [],
         message: ''
@@ -1061,11 +1071,13 @@
         }
         db = getFirestore(app);
         isFirebaseReady = true;
+        state.firebaseInitError = null;
       } catch (err) {
         console.warn('Usando modo local por error de Firebase:', err);
         isFirebaseReady = false;
         db = null;
         auth = null;
+        state.firebaseInitError = err?.code || err?.message || 'error-desconocido';
       }
       updateConnectionBadge();
     }
@@ -1816,6 +1828,11 @@
                   <p class="text-[11px] sm:text-xs text-pine/75 dark:text-cream/75">
                     Puedes crear grupos, sortear y probar los sobres aquí mismo con <strong>Ver sobre</strong> y <strong>Modo Spoiler</strong>, pero WhatsApp y la copia de invitaciones se habilitarán solo cuando Firebase confirme el guardado en el servidor.
                   </p>
+                  ${state.firebaseInitError ? `
+                    <p class="text-[11px] font-mono text-crimson dark:text-red-300 pt-0.5">
+                      Detalle de conexión Firebase: ${escapeHtml(state.firebaseInitError)}${String(state.firebaseInitError).includes('admin-restricted-operation') ? ' — Activa el proveedor Anónimo en Firebase Authentication.' : ''}
+                    </p>
+                  ` : ''}
                 </div>
                 ${isFirebaseReady ? `
                   <button
@@ -2364,19 +2381,6 @@
       openCreate() {
         state.view = 'create';
         state.createValidation = { conflictIndices: [], message: '' };
-        render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      },
-
-      backToAdmin() {
-        state.view = 'admin';
-        state.isRevealed = false;
-        render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      },
-
-      openCreate() {
-        state.view = 'create';
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
@@ -3130,7 +3134,8 @@
 
       try {
         const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
-        if (savedTheme === 'dark') {
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
           state.darkMode = true;
           document.documentElement.classList.add('dark');
           document.getElementById('theme-icon').textContent = '☀️';
