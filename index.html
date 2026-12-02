@@ -1872,8 +1872,20 @@
         const baseUrl = getBaseUrl();
         const link = `${baseUrl}?g=${state.groupId}&p=${p.token}`;
         const personalCode = `${state.groupId}-${p.token}`;
-        const msg = `🎄 ¡Hola ${p.name}! Ya está listo nuestro Amigo Secreto *${state.group.name}* (Presupuesto: ${state.group.budget}).\n\n🔒 Este es tu *código secreto personal* (no lo compartas con nadie):\n🔑 Código: *${personalCode}*\n\n🐾 Puedes entrar directo con tu enlace:\n${link}\n\nO abrir la página (${baseUrl}) e ingresar tu código secreto para ver quién te tocó y subir tus ideas de regalo en vivo 🎁`;
-        const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        const msg = [
+          `🎄 *¡Hola ${p.name}!*`,
+          `Ya se realizó el sorteo de *${state.group.name}* 🐾`,
+          ``,
+          `💰 *Presupuesto:* ${state.group.budget}`,
+          `📅 *Entrega:* ${state.group.date}`,
+          ``,
+          `🎁 *Abre tu sobre secreto aquí:*`,
+          `${link}`,
+          ``,
+          `🔑 *Tu código privado:* *${personalCode}*`,
+          `_(No lo compartas con nadie. Dentro podrás ver quién te tocó y subir tus ideas de regalo en vivo)_`
+        ].join('\n');
+        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
         window.open(waUrl, '_blank', 'noopener,noreferrer');
       },
 
