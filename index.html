@@ -450,7 +450,7 @@
                 <!-- Collar celeste (como en la foto) -->
                 <path d="M74 134Q110 152 146 134" stroke="#6CA6CD" stroke-width="9" stroke-linecap="round"/>
                 <path d="M76 134Q110 150 144 134" stroke="#8EC5E8" stroke-width="3" stroke-linecap="round"/>
-                <!-- Chapita dorada -->
+                <!-- Chta dorada -->
                 <circle cx="110" cy="147" r="6" fill="#F2C96B" stroke="#A67C2E" stroke-width="1.5"/>
 
                 <!-- Orejas caídas chocolate oscuro -->
@@ -578,13 +578,13 @@
     // =========================================================================
     // 1. CONTROL DE VERSIÓN ANTI-CACHÉ (cámbialo a 'v4', 'v5'... al actualizar en GitHub)
     // =========================================================================
-    const APP_VERSION = 'v4';
+    const APP_VERSION = 'v5';
 
     // =========================================================================
     // 2. CONFIGURACIÓN DE FIREBASE (pega aquí tus llaves reales en GitHub)
     // =========================================================================
     const MI_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAzXkGw5XraqqlnppQtAeHrwmeRmG4eEdY",
+  Key: "AIzaSyAzXkGw5XraqqlnppQtAeHrwmeRmG4eEdY",
   authDomain: "michi-secreto.firebaseapp.com",
   projectId: "michi-secreto",
   storageBucket: "michi-secreto.firebasestorage.app",
@@ -2182,15 +2182,17 @@
         const secretCode = `${state.group.id}-${p.id}`;
         const link = buildParticipantLink(state.group.id, p.id);
         const lines = [
-          `*Hola ${p.name}!*`,
-          `Ya esta listo nuestro Amigo Secreto *${state.group.name}*.`,
-          `Presupuesto: ${state.group.budget || 'Libre'}` + (state.group.eventDate ? ` | Entrega: ${state.group.eventDate}` : ''),
+          `🎄 *¡Hola ${p.name}!*`,
+          `Ya se realizó el sorteo de *${state.group.name}* 🐾`,
           '',
-          `*Tu codigo secreto personal (no lo compartas):*`,
-          `*${secretCode}*`,
+          `💰 *Presupuesto:* ${state.group.budget || 'Libre'}`,
+          ...(state.group.eventDate ? [`📅 *Entrega:* ${state.group.eventDate}`] : []),
           '',
-          `Entra directo aqui para ver quien te toco y subir tus ideas de regalo en vivo:`,
-          link
+          `🎁 *Abre tu sobre secreto aquí:*`,
+          link,
+          '',
+          `🔑 *Tu código privado: ${secretCode}*`,
+          `_(No lo compartas con nadie. Dentro podrás ver quién te tocó y subir tus ideas de regalo en vivo)_`
         ];
         const msg = lines.join('\n');
         const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
