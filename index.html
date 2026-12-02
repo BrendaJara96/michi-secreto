@@ -573,7 +573,7 @@
     // =========================================================================
     // 1. CONTROL DE VERSIÓN ANTI-CACHÉ (cámbialo a 'v14', 'v15'... al actualizar en GitHub)
     // =========================================================================
-    const APP_VERSION = 'v13';
+    const APP_VERSION = 'v14';
 
     // =========================================================================
     // 2. CONFIGURACIÓN DE FIREBASE (pega aquí tus llaves reales en GitHub)
@@ -593,6 +593,7 @@
     const STORAGE_KEY_THEME = 'michi_secreto_theme';
 
     let db = null;
+    let auth = null;
     let isFirebaseReady = false;
     let unsubscribeGroup = null;
 
@@ -705,6 +706,16 @@
       darkMode: false,
       wishlistSuggestionCat: 'libros',
       showCaliWishlistHelper: false,
+      cloudSyncStatus: 'local-only', // 'local-only' | 'syncing' | 'synced' | 'error'
+      cloudSyncError: null,
+      cloudSyncedVersion: null,
+      createValidation: {
+        conflictIndices: [],
+        message: ''
+      },
+      editingParticipantId: null,
+      editParticipantDraft: '',
+      editParticipantError: '',
       createDraft: {
         name: 'Navidad Familia Michi',
         budget: '$15.000 CLP',
@@ -749,6 +760,77 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    // Normaliza nombres para comparar unicidad ignorando mayúsculas y espacios extra
+    function normalizeParticipantName(name = '') {
+      return String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    // Detecta índices y nombres en conflicto dentro de una lista de nombres
+    function findDuplicateParticipants(namesList = []) {
+      const buckets = new Map();
+      namesList.forEach((raw, index) => {
+        const display = String(raw || '').trim();
+        const norm = normalizeParticipantName(display);
+        if (!norm) return;
+        if (!buckets.has(norm)) buckets.set(norm, []);
+        buckets.get(norm).push({ index, display });
+      });
+
+      const conflictIndices = [];
+      const duplicates = [];
+      for (const [norm, items] of buckets.entries()) {
+        if (items.length > 1) {
+          items.forEach((it) => conflictIndices.push(it.index));
+          duplicates.push({
+            norm,
+            count: items.length,
+            display: items[0].display,
+            indices: items.map((it) => it.index)
+          });
+        }
+      }
+      return { conflictIndices, duplicates };
+    }
+
+    // Construye un mensaje claro con ejemplo para corregir nombres repetidos
+    function formatDuplicateParticipantsMessage(duplicates = []) {
+      if (!duplicates.length) return '';
+      return duplicates
+        .map((d) => {
+          const countLabel = d.count === 2 ? 'dos' : String(d.count);
+          return `Hay ${countLabel} participantes con el nombre ${d.display}. Agrega una inicial o un apodo para distinguirlos, por ejemplo, ${d.display} P. y ${d.display} R.`;
+        })
+        .join(' ');
+    }
+
+    // Traduce errores de escritura en Firebase a un mensaje claro para el usuario
+    function formatFirebaseSyncError(err) {
+      const code = err?.code || '';
+      if (code.includes('permission-denied')) {
+        return 'Firebase rechazó el guardado por permisos (permission-denied). Revisa las reglas de Firestore.';
+      }
+      if (code.includes('unavailable') || code.includes('network')) {
+        return 'No hubo conexión con el servidor de Firebase. Revisa tu internet e intenta nuevamente.';
+      }
+      if (err?.message) {
+        return `Error al guardar en Firebase: ${err.message}`;
+      }
+      return 'No se pudo confirmar el guardado en el servidor de Firebase.';
+    }
+
+    // Verifica que el estado actual del grupo esté realmente confirmado en el servidor
+    function isGroupCloudConfirmed(g = state.group) {
+      return Boolean(
+        isFirebaseReady &&
+        db &&
+        auth?.currentUser &&
+        g &&
+        state.cloudSyncStatus === 'synced' &&
+        state.cloudSyncedVersion != null &&
+        state.cloudSyncedVersion === g.updatedAt
+      );
     }
 
     function randomCode(len = 4) {
@@ -971,7 +1053,7 @@
 
       try {
         const app = initializeApp(config);
-        const auth = getAuth(app);
+        auth = getAuth(app);
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
         } else {
@@ -982,6 +1064,8 @@
       } catch (err) {
         console.warn('Usando modo local por error de Firebase:', err);
         isFirebaseReady = false;
+        db = null;
+        auth = null;
       }
       updateConnectionBadge();
     }
@@ -1008,30 +1092,73 @@
       return doc(db, 'artifacts', APP_ID, 'public', 'data', 'groups', groupId);
     }
 
-    async function saveGroup(groupData) {
-      groupData.updatedAt = Date.now();
+    async function saveGroup(groupData, { preserveUpdatedAt = false } = {}) {
+      if (!preserveUpdatedAt || !groupData.updatedAt) {
+        groupData.updatedAt = Date.now();
+      }
+      // Siempre respaldamos primero en el navegador para no perder datos ni asignaciones
       saveLocalGroup(groupData);
       if (state.adminKey && state.adminKey === groupData.adminKey) {
         saveMyAdminGroup(groupData);
       }
-      if (isFirebaseReady && db) {
+
+      if (!isFirebaseReady || !db || !auth?.currentUser) {
+        state.cloudSyncStatus = 'local-only';
+        state.cloudSyncError = null;
+        state.cloudSyncedVersion = null;
+        return { synced: false, status: 'local-only' };
+      }
+
+      state.cloudSyncStatus = 'syncing';
+      state.cloudSyncError = null;
+
+      try {
         await setDoc(getGroupDocRef(groupData.id), groupData);
+        state.cloudSyncStatus = 'synced';
+        state.cloudSyncedVersion = groupData.updatedAt;
+        state.cloudSyncError = null;
+        return { synced: true, status: 'synced' };
+      } catch (err) {
+        console.error('Error guardando grupo en Firebase:', err);
+        state.cloudSyncStatus = 'error';
+        state.cloudSyncError = formatFirebaseSyncError(err);
+        return { synced: false, status: 'error', error: state.cloudSyncError };
       }
     }
 
-    async function fetchGroupOnce(groupId) {
+    async function fetchGroupWithSource(groupId) {
       const cleanId = (groupId || '').trim().toUpperCase();
-      if (!cleanId) return null;
-      if (isFirebaseReady && db) {
+      if (!cleanId) return { group: null, fromServer: false };
+      if (isFirebaseReady && db && auth?.currentUser) {
         try {
           const snap = await getDoc(getGroupDocRef(cleanId));
-          if (snap.exists()) return snap.data();
+          if (snap.exists()) {
+            return {
+              group: snap.data(),
+              fromServer: !snap.metadata.fromCache
+            };
+          }
         } catch (err) {
           console.error('Error leyendo Firestore:', err);
         }
       }
       const local = getLocalGroups();
-      return local[cleanId] || null;
+      return {
+        group: local[cleanId] || null,
+        fromServer: false
+      };
+    }
+
+    function applyLoadedGroupSyncState(group, fromServer) {
+      if (group && fromServer && isFirebaseReady && db && auth?.currentUser) {
+        state.cloudSyncStatus = 'synced';
+        state.cloudSyncedVersion = group.updatedAt || null;
+        state.cloudSyncError = null;
+      } else {
+        state.cloudSyncStatus = 'local-only';
+        state.cloudSyncedVersion = null;
+        state.cloudSyncError = null;
+      }
     }
 
     function subscribeToGroup(groupId) {
@@ -1039,17 +1166,33 @@
         unsubscribeGroup();
         unsubscribeGroup = null;
       }
-      if (isFirebaseReady && db) {
+      if (isFirebaseReady && db && auth?.currentUser) {
         unsubscribeGroup = onSnapshot(
           getGroupDocRef(groupId),
           (snap) => {
-            if (snap.exists()) {
-              state.group = snap.data();
-              if (state.adminKey && state.adminKey === state.group.adminKey) {
-                saveMyAdminGroup(state.group);
-              }
-              render();
+            if (!snap.exists()) return;
+            const data = snap.data();
+            const confirmedOnServer = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
+
+            // Si hay cambios locales con error de guardado, no sobrescribirlos con una copia previa
+            if (state.cloudSyncStatus === 'error' && state.group && state.group.id === data.id && (state.group.updatedAt || 0) > (data.updatedAt || 0)) {
+              return;
             }
+
+            state.group = data;
+            if (confirmedOnServer) {
+              state.cloudSyncStatus = 'synced';
+              state.cloudSyncedVersion = data.updatedAt || null;
+              state.cloudSyncError = null;
+            } else {
+              state.cloudSyncStatus = 'local-only';
+              state.cloudSyncedVersion = null;
+            }
+
+            if (state.adminKey && state.adminKey === state.group.adminKey) {
+              saveMyAdminGroup(state.group);
+            }
+            render();
           },
           (err) => console.error('Error en tiempo real:', err)
         );
@@ -1463,6 +1606,7 @@
     function renderCreate() {
       const d = state.createDraft;
       const validNames = d.participants.map((n) => n.trim()).filter(Boolean);
+      const conflictSet = new Set(state.createValidation.conflictIndices || []);
 
       return `
         <section class="max-w-2xl mx-auto rounded-3xl bg-white/90 dark:bg-[#0D231B]/95 border border-pine/10 dark:border-gold/25 p-6 sm:p-8 shadow-sm space-y-6">
@@ -1509,27 +1653,45 @@
             <!-- Participantes -->
             <div class="space-y-2.5">
               <div class="flex items-center justify-between">
-                <label class="text-xs font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light/85">Participantes (mínimo 3)</label>
+                <label class="text-xs font-bold uppercase tracking-wider text-pine/70 dark:text-gold-light/85">Participantes (mínimo 3, nombres únicos)</label>
                 <button type="button" onclick="window.appActions.addDraftParticipant()" class="px-3 py-1 rounded-xl text-xs font-bold bg-gold/20 hover:bg-gold/30 text-pine dark:text-gold-light transition">
                   + Agregar familiar
                 </button>
               </div>
               <div class="space-y-2">
-                ${d.participants.map((name, idx) => `
-                  <div class="flex items-center gap-2">
-                    <input
-                      type="text"
-                      required
-                      value="${escapeHtml(name)}"
-                      oninput="window.appActions.updateDraftParticipant(${idx}, this.value)"
-                      placeholder="Nombre del familiar ${idx + 1}"
-                      class="flex-1 px-4 py-2.5 rounded-2xl border border-pine/20 dark:border-gold/30 bg-cream/50 dark:bg-pine-dark/70 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
-                    />
-                    ${d.participants.length > 3 ? `
-                      <button type="button" onclick="window.appActions.removeDraftParticipant(${idx})" class="w-10 h-10 rounded-xl border border-crimson/25 text-crimson hover:bg-crimson hover:text-cream transition text-sm font-bold" title="Quitar">✕</button>
-                    ` : ''}
-                  </div>
-                `).join('')}
+                ${d.participants.map((name, idx) => {
+                  const hasConflict = conflictSet.has(idx);
+                  return `
+                    <div class="space-y-1">
+                      <div class="flex items-center gap-2">
+                        <input
+                          id="draft-participant-${idx}"
+                          type="text"
+                          required
+                          aria-invalid="${hasConflict ? 'true' : 'false'}"
+                          value="${escapeHtml(name)}"
+                          oninput="window.appActions.updateDraftParticipant(${idx}, this.value)"
+                          placeholder="Nombre del familiar ${idx + 1}"
+                          class="flex-1 px-4 py-2.5 rounded-2xl border text-sm focus:outline-none focus:ring-2 transition ${hasConflict ? 'border-crimson ring-2 ring-crimson/35 bg-crimson/5 dark:bg-crimson/15 focus:ring-crimson' : 'border-pine/20 dark:border-gold/30 bg-cream/50 dark:bg-pine-dark/70 focus:ring-gold'}"
+                        />
+                        ${d.participants.length > 3 ? `
+                          <button type="button" onclick="window.appActions.removeDraftParticipant(${idx})" class="w-10 h-10 rounded-xl border border-crimson/25 text-crimson hover:bg-crimson hover:text-cream transition text-sm font-bold" title="Quitar">✕</button>
+                        ` : ''}
+                      </div>
+                      <p id="draft-participant-hint-${idx}" class="${hasConflict ? 'block' : 'hidden'} text-[11px] font-semibold text-crimson dark:text-crimson-light pl-2">
+                        ⚠️ Nombre repetido: agrega una inicial o apodo para distinguirlo.
+                      </p>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div
+                id="create-validation-alert"
+                role="alert"
+                class="${state.createValidation.message ? 'block' : 'hidden'} p-3.5 rounded-2xl bg-crimson/10 dark:bg-crimson/20 border border-crimson/40 text-xs sm:text-sm font-semibold text-crimson dark:text-red-200 leading-relaxed"
+              >
+                ⚠️ ${escapeHtml(state.createValidation.message)}
               </div>
             </div>
 
@@ -1588,6 +1750,8 @@
       const adminCode = `${g.id}-${g.adminKey}`;
       const exclusions = g.exclusions || [];
       const participantsById = Object.fromEntries((g.participants || []).map((p) => [p.id, p]));
+      const cloudConfirmed = isGroupCloudConfirmed(g);
+      const canShare = cloudConfirmed;
 
       return `
         <div class="space-y-6">
@@ -1608,7 +1772,13 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="window.appActions.copyAdminLink()" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5 transition">
+                <button
+                  type="button"
+                  onclick="window.appActions.copyAdminLink()"
+                  ${canShare ? '' : 'disabled'}
+                  title="${canShare ? 'Copiar enlace de administrador' : 'Sincroniza el grupo con la nube antes de compartir enlaces'}"
+                  class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${canShare ? 'border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5' : 'border-pine/10 dark:border-gold/15 opacity-50 cursor-not-allowed'}"
+                >
                   🔑 Copiar mi link Admin
                 </button>
                 <button type="button" onclick="window.appActions.goHome()" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-pine/15 dark:border-gold/20 hover:bg-pine/5 transition">
@@ -1617,12 +1787,63 @@
               </div>
             </div>
 
+            <!-- Aviso real de estado de sincronización en la nube -->
+            ${state.cloudSyncStatus === 'error' ? `
+              <div role="alert" class="mt-4 p-4 rounded-2xl bg-crimson/10 dark:bg-crimson/20 border border-crimson/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-xs sm:text-sm text-crimson dark:text-red-200 space-y-1">
+                  <p class="font-bold">❌ No se pudo guardar este grupo en la nube.</p>
+                  <p class="text-xs opacity-90">
+                    ${escapeHtml(state.cloudSyncError || 'Ocurrió un error al escribir en Firebase.')}
+                    Conservamos el mismo grupo, los códigos y las asignaciones en este navegador para que no tengas que volver a sortear.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onclick="window.appActions.retryCloudSync()"
+                  class="px-4 py-2.5 rounded-xl text-xs font-bold bg-crimson hover:bg-crimson-dark text-cream shadow-sm transition shrink-0"
+                >
+                  🔄 Reintentar guardado en la nube
+                </button>
+              </div>
+            ` : state.cloudSyncStatus === 'syncing' ? `
+              <div class="mt-4 p-3.5 rounded-2xl bg-gold/15 dark:bg-gold/10 border border-gold/40 text-xs sm:text-sm font-semibold text-pine dark:text-gold-light">
+                ☁️ Guardando en la nube... Espera la confirmación del servidor antes de compartir las invitaciones.
+              </div>
+            ` : !cloudConfirmed ? `
+              <div role="status" class="mt-4 p-4 rounded-2xl bg-amber-50/95 dark:bg-[#231D10] border border-gold/55 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-xs sm:text-sm text-pine dark:text-amber-100 space-y-1">
+                  <p class="font-bold">⚠️ Grupo guardado solo en este navegador. Para compartir las invitaciones, primero debe sincronizarse con la nube.</p>
+                  <p class="text-[11px] sm:text-xs text-pine/75 dark:text-cream/75">
+                    Puedes crear grupos, sortear y probar los sobres aquí mismo con <strong>Ver sobre</strong> y <strong>Modo Spoiler</strong>, pero WhatsApp y la copia de invitaciones se habilitarán solo cuando Firebase confirme el guardado en el servidor.
+                  </p>
+                </div>
+                ${isFirebaseReady ? `
+                  <button
+                    type="button"
+                    onclick="window.appActions.retryCloudSync()"
+                    class="px-4 py-2.5 rounded-xl text-xs font-bold bg-pine hover:bg-pine-light dark:bg-gold dark:hover:bg-gold-light text-cream dark:text-pine-dark shadow-sm transition shrink-0"
+                  >
+                    ☁️ Sincronizar ahora
+                  </button>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="mt-4 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <span>☁️</span>
+                <span>Guardado confirmado en el servidor de Firebase. Ya puedes compartir invitaciones en otros navegadores y celulares.</span>
+              </div>
+            `}
+
             <!-- Recuadro con el Código de Administrador -->
             <div class="mt-4 p-3.5 rounded-2xl bg-cream/80 dark:bg-pine-dark/70 border border-gold/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div class="text-xs text-pine/80 dark:text-cream/85">
                 <strong>🔐 Tu Código de Administrador:</strong>
                 <span class="font-mono font-extrabold text-sm text-crimson dark:text-gold-light ml-1">${escapeHtml(adminCode)}</span>
-                <span class="block sm:inline text-[11px] text-pine/60 dark:text-cream/60 sm:ml-2">(Guárdalo para entrar desde cualquier celular o PC)</span>
+                <span class="block sm:inline text-[11px] text-pine/60 dark:text-cream/60 sm:ml-2">
+                  ${cloudConfirmed
+                    ? '(Guárdalo para entrar desde cualquier celular o PC)'
+                    : '(Disponible solo en este navegador mientras no se sincronice con la nube)'}
+                </span>
               </div>
               <button
                 type="button"
@@ -1655,8 +1876,14 @@
                 ` : ''}
               </div>
 
-              <span class="text-xs font-semibold ${g.isDrawn ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-gold-light'}">
-                ${g.isDrawn ? '✅ Sorteo listo: ya puedes enviar los enlaces por WhatsApp.' : '⏳ Aún no se ha sorteado.'}
+              <span class="text-xs font-semibold ${g.isDrawn && cloudConfirmed ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-gold-light'}">
+                ${!g.isDrawn
+                  ? '⏳ Aún no se ha sorteado.'
+                  : cloudConfirmed
+                    ? '✅ Sorteo confirmado en la nube: ya puedes enviar los enlaces por WhatsApp.'
+                    : state.cloudSyncStatus === 'error'
+                      ? '⚠️ Sorteo guardado solo en este navegador. Reintenta guardar en la nube antes de compartir.'
+                      : '🏠 Sorteo listo solo en este navegador: prueba los sobres aquí (compartir requiere sincronización en la nube).'}
               </span>
             </div>
 
@@ -1737,40 +1964,80 @@
               <h2 class="font-display font-bold text-xl text-pine dark:text-gold-light">
                 👨‍👩‍👧‍👦 Sobres Privados (${g.participants.length} familiares)
               </h2>
-              <span class="text-xs text-pine/60 dark:text-cream/65">Cada código es único y personal</span>
+              <span class="text-xs text-pine/60 dark:text-cream/65">
+                ${canShare ? 'Cada código es único y personal' : '🔒 Compartir deshabilitado hasta confirmar guardado en la nube'}
+              </span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               ${g.participants.map((p) => {
                 const fullCode = `${g.id}-${p.code}`;
                 const wishCount = (p.wishlist || []).length;
+                const isEditing = state.editingParticipantId === p.id;
                 return `
                   <div class="p-4 rounded-2xl bg-cream/70 dark:bg-pine-dark/70 border border-pine/10 dark:border-gold/20 flex flex-col justify-between gap-3">
-                    <div class="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 class="font-bold text-base text-pine dark:text-cream">${escapeHtml(p.name)}</h3>
-                        <p class="text-xs text-pine/65 dark:text-cream/65 mt-0.5">
-                          Código secreto: <span class="font-mono font-bold text-crimson dark:text-gold-light">${escapeHtml(fullCode)}</span>
-                        </p>
+                    ${isEditing ? `
+                      <form onsubmit="window.appActions.saveEditParticipant(event, '${escapeHtml(p.id)}')" class="space-y-2">
+                        <label class="block text-[11px] font-bold text-pine/70 dark:text-gold-light">Editar nombre visible (conserva código y sorteo)</label>
+                        <div class="flex items-center gap-2">
+                          <input
+                            id="edit-participant-input-${escapeHtml(p.id)}"
+                            type="text"
+                            required
+                            value="${escapeHtml(state.editParticipantDraft)}"
+                            oninput="window.appActions.updateEditParticipantDraft(this.value)"
+                            aria-invalid="${state.editParticipantError ? 'true' : 'false'}"
+                            class="flex-1 px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${state.editParticipantError ? 'border-crimson ring-2 ring-crimson/35 bg-crimson/5 dark:bg-crimson/15 focus:ring-crimson' : 'border-pine/20 dark:border-gold/30 bg-white dark:bg-[#0D231B] focus:ring-gold'}"
+                          />
+                          <button type="submit" class="px-3 py-2 rounded-xl text-xs font-bold bg-pine hover:bg-pine-light dark:bg-gold dark:text-pine-dark text-cream transition">Guardar</button>
+                          <button type="button" onclick="window.appActions.cancelEditParticipant()" class="px-2.5 py-2 rounded-xl text-xs font-semibold border border-pine/20 dark:border-gold/30 hover:bg-pine/5 transition">✕</button>
+                        </div>
+                        ${state.editParticipantError ? `
+                          <p role="alert" class="text-[11px] font-semibold text-crimson dark:text-red-300 leading-snug">
+                            ⚠️ ${escapeHtml(state.editParticipantError)}
+                          </p>
+                        ` : ''}
+                      </form>
+                    ` : `
+                      <div class="flex items-start justify-between gap-2">
+                        <div>
+                          <div class="flex items-center gap-1.5">
+                            <h3 class="font-bold text-base text-pine dark:text-cream">${escapeHtml(p.name)}</h3>
+                            <button
+                              type="button"
+                              onclick="window.appActions.startEditParticipant('${escapeHtml(p.id)}')"
+                              class="text-[11px] px-1.5 py-0.5 rounded-lg text-pine/55 hover:text-pine dark:text-cream/55 dark:hover:text-gold-light hover:bg-pine/5 dark:hover:bg-white/5 transition"
+                              title="Editar nombre de ${escapeHtml(p.name)}"
+                            >
+                              ✏️
+                            </button>
+                          </div>
+                          <p class="text-xs text-pine/65 dark:text-cream/65 mt-0.5">
+                            Código secreto: <span class="font-mono font-bold text-crimson dark:text-gold-light">${escapeHtml(fullCode)}</span>
+                          </p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${wishCount >= 3 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-gold/20 text-pine dark:text-gold-light'}">
+                          💡 ${wishCount} ${wishCount === 1 ? 'idea' : 'ideas'}
+                        </span>
                       </div>
-                      <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${wishCount >= 3 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-gold/20 text-pine dark:text-gold-light'}">
-                        💡 ${wishCount} ${wishCount === 1 ? 'idea' : 'ideas'}
-                      </span>
-                    </div>
+                    `}
 
                     <div class="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onclick="window.appActions.sendWhatsApp('${escapeHtml(p.code)}')"
-                        class="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
+                        ${canShare ? '' : 'disabled'}
+                        title="${canShare ? 'Enviar invitación por WhatsApp' : 'Grupo guardado solo en este navegador. Sincronízalo con la nube para compartir.'}"
+                        class="flex-1 px-3 py-2 rounded-xl text-xs font-bold shadow-sm transition ${canShare ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-emerald-600/35 text-white/75 cursor-not-allowed'}"
                       >
                         💬 Enviar por WhatsApp
                       </button>
                       <button
                         type="button"
                         onclick="window.appActions.copyParticipantLink('${escapeHtml(p.code)}')"
-                        class="px-3 py-2 rounded-xl text-xs font-semibold border border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5 transition"
-                        title="Copiar enlace directo"
+                        ${canShare ? '' : 'disabled'}
+                        title="${canShare ? 'Copiar enlace directo' : 'Sincroniza el grupo con la nube antes de copiar invitaciones'}"
+                        class="px-3 py-2 rounded-xl text-xs font-semibold border transition ${canShare ? 'border-pine/20 dark:border-gold/30 hover:bg-pine/5 dark:hover:bg-white/5' : 'border-pine/10 dark:border-gold/15 opacity-50 cursor-not-allowed'}"
                       >
                         📋 Copiar
                       </button>
@@ -2037,15 +2304,66 @@
       if (cc) state.createDraft.cats.calico = cc.value;
     }
 
+    // Actualiza el resaltado de campos repetidos en el formulario de creación sin perder el foco
+    function refreshCreateValidationDom() {
+      const { conflictIndices, duplicates } = findDuplicateParticipants(state.createDraft.participants);
+      const conflictSet = new Set(conflictIndices);
+      const message = formatDuplicateParticipantsMessage(duplicates);
+      state.createValidation = { conflictIndices, message };
+
+      state.createDraft.participants.forEach((_, idx) => {
+        const input = document.getElementById(`draft-participant-${idx}`);
+        const hint = document.getElementById(`draft-participant-hint-${idx}`);
+        const hasConflict = conflictSet.has(idx);
+        if (input) {
+          input.setAttribute('aria-invalid', hasConflict ? 'true' : 'false');
+          input.classList.toggle('border-crimson', hasConflict);
+          input.classList.toggle('ring-2', hasConflict);
+          input.classList.toggle('ring-crimson/35', hasConflict);
+          input.classList.toggle('bg-crimson/5', hasConflict);
+          input.classList.toggle('dark:bg-crimson/15', hasConflict);
+          input.classList.toggle('border-pine/20', !hasConflict);
+          input.classList.toggle('dark:border-gold/30', !hasConflict);
+        }
+        if (hint) {
+          hint.classList.toggle('hidden', !hasConflict);
+          hint.classList.toggle('block', hasConflict);
+        }
+      });
+
+      const alertEl = document.getElementById('create-validation-alert');
+      if (alertEl) {
+        alertEl.classList.toggle('hidden', !message);
+        alertEl.classList.toggle('block', Boolean(message));
+        alertEl.textContent = message ? `⚠️ ${message}` : '';
+      }
+    }
+
     window.appActions = {
       goHome() {
         state.view = 'home';
         state.isRevealed = false;
         state.showSpoiler = false;
         state.showCaliWishlistHelper = false;
+        state.editingParticipantId = null;
+        state.editParticipantError = '';
         try {
           window.history.replaceState({}, '', getBaseUrl());
         } catch {}
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+
+      backToAdmin() {
+        state.view = 'admin';
+        state.isRevealed = false;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+
+      openCreate() {
+        state.view = 'create';
+        state.createValidation = { conflictIndices: [], message: '' };
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
@@ -2115,7 +2433,19 @@
       },
 
       updateDraftParticipant(idx, val) {
+        const previousTrimmed = (state.createDraft.participants[idx] || '').trim();
         state.createDraft.participants[idx] = val;
+        const nextTrimmed = String(val || '').trim();
+        // Si el nombre estaba usado en una restricción del borrador, mantenerla sincronizada
+        if (previousTrimmed && nextTrimmed && previousTrimmed !== nextTrimmed) {
+          state.createDraft.exclusions = state.createDraft.exclusions.map((ex) => ({
+            a: ex.a === previousTrimmed ? nextTrimmed : ex.a,
+            b: ex.b === previousTrimmed ? nextTrimmed : ex.b
+          }));
+        }
+        if (state.createValidation.message || state.createValidation.conflictIndices.length > 0) {
+          refreshCreateValidationDom();
+        }
       },
 
       removeDraftParticipant(idx) {
@@ -2127,6 +2457,11 @@
             (ex) => ex.a !== removedName && ex.b !== removedName
           );
         }
+        const { conflictIndices, duplicates } = findDuplicateParticipants(state.createDraft.participants);
+        state.createValidation = {
+          conflictIndices,
+          message: formatDuplicateParticipantsMessage(duplicates)
+        };
         render();
       },
 
@@ -2136,7 +2471,7 @@
         const selB = document.getElementById('draft-ex-b');
         const a = selA ? selA.value.trim() : '';
         const b = selB ? selB.value.trim() : '';
-        if (!a || !b || a === b) {
+        if (!a || !b || normalizeParticipantName(a) === normalizeParticipantName(b)) {
           showToast('Elige dos personas distintas para la restricción.', 'error');
           return;
         }
@@ -2159,19 +2494,35 @@
 
       async submitCreateGroup(event) {
         event.preventDefault();
-        const name = (document.getElementById('create-name')?.value || '').trim();
-        const budget = (document.getElementById('create-budget')?.value || '').trim();
-        const date = document.getElementById('create-date')?.value || '';
+        syncDraftInputs();
+        const name = (state.createDraft.name || '').trim();
+        const budget = (state.createDraft.budget || '').trim();
+        const date = state.createDraft.date || '';
         const cats = {
-          black: (document.getElementById('cat-black')?.value || 'Negrito').trim(),
-          tuxedo: (document.getElementById('cat-tuxedo')?.value || 'Tuxy').trim(),
-          calico: (document.getElementById('cat-calico')?.value || 'Calí').trim(),
+          black: (state.createDraft.cats.black || 'Negrito').trim(),
+          tuxedo: (state.createDraft.cats.tuxedo || 'Tuxy').trim(),
+          calico: (state.createDraft.cats.calico || 'Calí').trim(),
         };
+
+        // Validar nombres únicos (ignorando mayúsculas/minúsculas y espacios extra)
+        const { conflictIndices, duplicates } = findDuplicateParticipants(state.createDraft.participants);
+        if (duplicates.length > 0) {
+          const msg = formatDuplicateParticipantsMessage(duplicates);
+          state.createValidation = { conflictIndices, message: msg };
+          render();
+          const firstBad = document.getElementById(`draft-participant-${conflictIndices[0]}`);
+          if (firstBad) firstBad.focus();
+          showToast('Corrige los nombres repetidos antes de crear el grupo.', 'error');
+          return;
+        }
+
         const rawNames = state.createDraft.participants.map((n) => n.trim()).filter(Boolean);
         if (rawNames.length < 3) {
           showToast('Agrega al menos 3 participantes.', 'error');
           return;
         }
+
+        state.createValidation = { conflictIndices: [], message: '' };
 
         const codesSet = new Set();
         const participants = rawNames.map((pName, i) => ({
@@ -2181,9 +2532,14 @@
           wishlist: []
         }));
 
-        const nameToId = Object.fromEntries(participants.map((p) => [p.name, p.id]));
+        const normNameToId = Object.fromEntries(
+          participants.map((p) => [normalizeParticipantName(p.name), p.id])
+        );
         const exclusions = (state.createDraft.exclusions || [])
-          .map((ex) => ({ a: nameToId[ex.a], b: nameToId[ex.b] }))
+          .map((ex) => ({
+            a: normNameToId[normalizeParticipantName(ex.a)],
+            b: normNameToId[normalizeParticipantName(ex.b)]
+          }))
           .filter((ex) => ex.a && ex.b && ex.a !== ex.b);
 
         const groupId = randomCode(4);
@@ -2203,16 +2559,25 @@
         };
 
         state.adminKey = adminKey;
-        await saveGroup(newGroup);
+        const syncRes = await saveGroup(newGroup);
         state.group = newGroup;
         state.view = 'admin';
         state.showSpoiler = false;
+        state.editingParticipantId = null;
+        state.editParticipantError = '';
         subscribeToGroup(groupId);
         try {
           window.history.replaceState({}, '', `${getBaseUrl()}?g=${groupId}&admin=${adminKey}`);
         } catch {}
         render();
-        showToast('🎄 ¡Grupo creado! Ya puedes realizar el sorteo.');
+
+        if (syncRes.synced) {
+          showToast('🎄 ¡Grupo creado y guardado en la nube! Ya puedes realizar el sorteo.');
+        } else if (syncRes.status === 'error') {
+          showToast('⚠️ Grupo guardado solo en este navegador. Falló la nube; puedes reintentar desde el panel.', 'error');
+        } else {
+          showToast('🏠 Grupo guardado solo en este navegador. Puedes sortear y probar sobres aquí.');
+        }
       },
 
       async createDemoGroup() {
@@ -2242,16 +2607,113 @@
         };
 
         state.adminKey = adminKey;
-        await saveGroup(demoGroup);
+        const syncRes = await saveGroup(demoGroup);
         state.group = demoGroup;
         state.view = 'admin';
         state.showSpoiler = false;
+        state.editingParticipantId = null;
+        state.editParticipantError = '';
         subscribeToGroup(groupId);
         try {
           window.history.replaceState({}, '', `${getBaseUrl()}?g=${groupId}&admin=${adminKey}`);
         } catch {}
         render();
-        showToast('🎁 ¡Demo Familiar lista con restricción Mamá ↔ Papá!');
+
+        if (syncRes.synced) {
+          showToast('🎁 ¡Demo Familiar guardada en la nube con restricción Mamá ↔ Papá!');
+        } else if (syncRes.status === 'error') {
+          showToast('⚠️ Demo creada en este navegador, pero falló el guardado en la nube.', 'error');
+        } else {
+          showToast('🏠 Demo Familiar guardada solo en este navegador. Puedes probar los sobres aquí.');
+        }
+      },
+
+      async retryCloudSync() {
+        const g = state.group;
+        if (!g) return;
+        if (!isFirebaseReady) {
+          await initFirebase();
+        }
+        // Reintenta guardar el mismo objeto exacto sin volver a sortear ni regenerar códigos
+        const res = await saveGroup(g, { preserveUpdatedAt: true });
+        render();
+        if (res.synced) {
+          subscribeToGroup(g.id);
+          showToast('☁️ ¡Guardado confirmado en la nube! Ya puedes compartir las invitaciones.');
+        } else if (res.status === 'error') {
+          showToast('No se pudo guardar en la nube. Tus datos locales siguen intactos.', 'error');
+        } else {
+          showToast('Firebase no está configurado en este entorno. El grupo sigue solo en este navegador.', 'error');
+        }
+      },
+
+      startEditParticipant(participantId) {
+        const g = state.group;
+        if (!g) return;
+        const p = (g.participants || []).find((item) => item.id === participantId);
+        if (!p) return;
+        state.editingParticipantId = participantId;
+        state.editParticipantDraft = p.name;
+        state.editParticipantError = '';
+        render();
+        const input = document.getElementById(`edit-participant-input-${participantId}`);
+        if (input) input.focus();
+      },
+
+      updateEditParticipantDraft(val) {
+        state.editParticipantDraft = val;
+        if (state.editParticipantError) {
+          state.editParticipantError = '';
+        }
+      },
+
+      cancelEditParticipant() {
+        state.editingParticipantId = null;
+        state.editParticipantDraft = '';
+        state.editParticipantError = '';
+        render();
+      },
+
+      async saveEditParticipant(event, participantId) {
+        event.preventDefault();
+        const g = state.group;
+        if (!g) return;
+        const trimmed = (state.editParticipantDraft || '').trim();
+        if (!trimmed) {
+          state.editParticipantError = 'El nombre no puede quedar vacío.';
+          render();
+          return;
+        }
+
+        const candidateNames = g.participants.map((p) => (p.id === participantId ? trimmed : p.name));
+        const { duplicates } = findDuplicateParticipants(candidateNames);
+        if (duplicates.length > 0) {
+          state.editParticipantError = formatDuplicateParticipantsMessage(duplicates);
+          render();
+          const input = document.getElementById(`edit-participant-input-${participantId}`);
+          if (input) input.focus();
+          return;
+        }
+
+        // Conserva p.id, p.code, p.wishlist, g.assignments y g.exclusions intactos
+        const updatedParticipants = g.participants.map((p) =>
+          p.id === participantId ? { ...p, name: trimmed } : p
+        );
+        const updated = { ...g, participants: updatedParticipants };
+        const syncRes = await saveGroup(updated);
+        state.group = updated;
+        state.editingParticipantId = null;
+        state.editParticipantDraft = '';
+        state.editParticipantError = '';
+        render();
+
+        if (syncRes.synced) {
+          showToast('✅ Nombre actualizado en la nube (códigos y sorteo conservados).');
+        } else if (syncRes.status === 'error') {
+          showToast('⚠️ Nombre guardado en este navegador, pero falló la sincronización con la nube.', 'error');
+        } else {
+          showToast('✅ Nombre actualizado en este navegador.');
+        }
       },
 
       async addAdminExclusion() {
@@ -2270,10 +2732,12 @@
           return;
         }
         const updated = { ...g, exclusions: [...current, { a, b }] };
-        await saveGroup(updated);
+        const syncRes = await saveGroup(updated);
         state.group = updated;
         render();
-        showToast('🚫 Restricción agregada. Recuerda volver a sortear si ya estaba sorteado.');
+        showToast(syncRes.status === 'error'
+          ? '⚠️ Restricción guardada en este navegador (falló la nube). Reintenta guardar.'
+          : '🚫 Restricción agregada. Recuerda volver a sortear si ya estaba sorteado.');
       },
 
       async removeAdminExclusion(idx) {
@@ -2282,14 +2746,16 @@
         const current = [...(g.exclusions || [])];
         current.splice(idx, 1);
         const updated = { ...g, exclusions: current };
-        await saveGroup(updated);
+        const syncRes = await saveGroup(updated);
         state.group = updated;
         render();
-        showToast('Restricción eliminada.');
+        showToast(syncRes.status === 'error'
+          ? '⚠️ Cambio guardado en este navegador (falló la nube).'
+          : 'Restricción eliminada.');
       },
 
       async openSavedAdminGroup(groupId, adminKey) {
-        const group = await fetchGroupOnce(groupId);
+        const { group, fromServer } = await fetchGroupWithSource(groupId);
         if (!group || group.adminKey !== adminKey) {
           showToast('No se encontró ese grupo en este dispositivo o en Firebase.', 'error');
           return;
@@ -2298,6 +2764,9 @@
         state.adminKey = adminKey;
         state.view = 'admin';
         state.showSpoiler = false;
+        state.editingParticipantId = null;
+        state.editParticipantError = '';
+        applyLoadedGroupSyncState(group, fromServer);
         subscribeToGroup(group.id);
         try {
           window.history.replaceState({}, '', `${getBaseUrl()}?g=${group.id}&admin=${adminKey}`);
@@ -2333,7 +2802,7 @@
           return;
         }
         const [groupId, secretPart] = parts;
-        const group = await fetchGroupOnce(groupId);
+        const { group, fromServer } = await fetchGroupWithSource(groupId);
         if (!group) {
           showToast('No encontramos ningún grupo con ese código.', 'error');
           return;
@@ -2345,6 +2814,9 @@
           state.adminKey = group.adminKey;
           state.view = 'admin';
           state.showSpoiler = false;
+          state.editingParticipantId = null;
+          state.editParticipantError = '';
+          applyLoadedGroupSyncState(group, fromServer);
           saveMyAdminGroup(group);
           subscribeToGroup(group.id);
           try {
@@ -2367,6 +2839,7 @@
         state.isRevealed = false;
         state.showCaliWishlistHelper = false;
         state.view = 'participant';
+        applyLoadedGroupSyncState(group, fromServer);
         subscribeToGroup(group.id);
         try {
           window.history.replaceState({}, '', `${getBaseUrl()}?g=${group.id}&p=${found.code}`);
@@ -2386,11 +2859,18 @@
           const cats = g.cats || { black: 'Negrito', tuxedo: 'Tuxy', calico: 'Calí' };
           await playDrawAnimation(g.participants, cats);
           const updated = { ...g, assignments, isDrawn: true };
-          await saveGroup(updated);
+          const syncRes = await saveGroup(updated);
           state.group = updated;
           state.showSpoiler = false;
           render();
-          showToast('🎲 ¡Sorteo realizado con éxito! Ya puedes enviar los sobres.');
+
+          if (syncRes.synced) {
+            showToast('🎲 ¡Sorteo guardado en la nube! Ya puedes enviar los sobres por WhatsApp.');
+          } else if (syncRes.status === 'error') {
+            showToast('⚠️ Sorteo guardado en este navegador, pero falló la nube. Usa "Reintentar guardado" antes de compartir.', 'error');
+          } else {
+            showToast('🏠 Sorteo listo solo en este navegador. Puedes probar los sobres aquí.');
+          }
         };
 
         if (g.isDrawn) {
@@ -2427,6 +2907,10 @@
       copyAdminLink() {
         const g = state.group;
         if (!g) return;
+        if (!isGroupCloudConfirmed(g)) {
+          showToast('Grupo guardado solo en este navegador. Sincronízalo con la nube antes de compartir el enlace.', 'error');
+          return;
+        }
         const url = `${getBaseUrl()}?g=${g.id}&admin=${g.adminKey}&v=${APP_VERSION}`;
         copyTextToClipboard(url, '🔑 ¡Link de Administrador copiado!');
       },
@@ -2434,6 +2918,10 @@
       copyParticipantLink(code) {
         const g = state.group;
         if (!g) return;
+        if (!isGroupCloudConfirmed(g)) {
+          showToast('Grupo guardado solo en este navegador. Sincronízalo con la nube antes de copiar invitaciones.', 'error');
+          return;
+        }
         const url = `${getBaseUrl()}?g=${g.id}&p=${code}&v=${APP_VERSION}`;
         copyTextToClipboard(url, '📋 ¡Enlace privado copiado!');
       },
@@ -2441,6 +2929,10 @@
       sendWhatsApp(code) {
         const g = state.group;
         if (!g) return;
+        if (!isGroupCloudConfirmed(g)) {
+          showToast('Grupo guardado solo en este navegador. Sincronízalo con la nube antes de enviar por WhatsApp.', 'error');
+          return;
+        }
         const p = g.participants.find((item) => item.code === code);
         if (!p) return;
         const directUrl = `${getBaseUrl()}?g=${g.id}&p=${p.code}&v=${APP_VERSION}`;
@@ -2655,9 +3147,10 @@
       const pCode = params.get('p');
 
       if (gId) {
-        const group = await fetchGroupOnce(gId);
+        const { group, fromServer } = await fetchGroupWithSource(gId);
         if (group) {
           state.group = group;
+          applyLoadedGroupSyncState(group, fromServer);
           subscribeToGroup(group.id);
           if (adminParam && adminParam === group.adminKey) {
             state.adminKey = adminParam;
